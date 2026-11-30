@@ -10,8 +10,11 @@ export const metadata = {
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col items-center justify-center bg-white px-4 text-center text-slate-900">
+    <html lang="en" suppressHydrationWarning>
+      <body
+        suppressHydrationWarning
+        className="flex min-h-screen flex-col items-center justify-center bg-white px-4 text-center text-slate-900"
+      >
         <div className="max-w-md space-y-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-8 shadow-xs">
           <Image
             src="/brand/vaibhav-mark.svg"

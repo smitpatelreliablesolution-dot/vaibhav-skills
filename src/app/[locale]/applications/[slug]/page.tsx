@@ -5,8 +5,9 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Globe2, MessageCircle } from "lucide-react";
 import { APPLICATION_HUBS } from "@/data/catalog";
 import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
-import { getLiveDictionary } from "@/i18n";
+import { getLiveDictionary, getSiteVisibility } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { buildResolvedVisibilityMap } from "@/lib/visibility";
 import {
   buildLiveWhatsAppUrl,
   getLiveApplication,
@@ -65,12 +66,17 @@ async function ApplicationDetailContent({
   const company = await getLiveCompany();
   if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  const [hub, dict, categories] = await Promise.all([
+  const [hub, dict, visibilityPayload, categories] = await Promise.all([
     getLiveApplication(slug, locale),
     getLiveDictionary(locale),
+    getSiteVisibility(),
     getLiveCategories(locale),
   ]);
   if (!hub) notFound();
+  const vis = buildResolvedVisibilityMap(visibilityPayload);
+  const recommendedCats = hub.recommendedCategories
+    .map((catSlug) => categories.find((c) => c.slug === catSlug))
+    .filter((cat): cat is NonNullable<typeof cat> => Boolean(cat));
 
   const whatsappUrl = buildLiveWhatsAppUrl(
     dict.productPage.whatsappMessageTemplate.replace("{product}", hub.englishTitle || hub.title),
@@ -110,49 +116,60 @@ async function ApplicationDetailContent({
         </nav>
 
         {hub.countriesOrFocus ? (
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#0071BC]/20 bg-[#0071BC]/5 px-3.5 py-1 text-xs font-bold text-[#0071BC]">
-            <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 border-s-2 border-[#F5821F] ps-2.5 text-xs font-bold tracking-wider text-[#0A2540] uppercase">
+            <Globe2 className="h-3.5 w-3.5 text-[#0071BC]" aria-hidden="true" />
             <span>{hub.countriesOrFocus}</span>
           </div>
         ) : null}
 
-        <h1 className="mt-3 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">{hub.h1}</h1>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#0A2540] sm:text-4xl">
+          {hub.h1}
+        </h1>
 
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8">
-          <p className="text-base leading-relaxed text-slate-700">{hub.body}</p>
-        </div>
-
-        {hub.subSections && hub.subSections.length > 0 ? (
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
-            {hub.subSections.map((sec) => (
-              <div key={sec.heading} className="rounded-2xl border border-slate-200 bg-white p-6">
-                <h2 className="text-lg font-bold text-[#0A2540]">{sec.heading}</h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{sec.body}</p>
-              </div>
-            ))}
+        {hub.body ? (
+          <div className="mt-6 border-s-2 border-[#0A2540]/25 ps-6">
+            <p className="text-base leading-relaxed text-slate-700 sm:text-lg">{hub.body}</p>
           </div>
         ) : null}
 
-        {hub.ctaNote ? (
-          <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
-            {hub.ctaNote}
-          </p>
+        {vis.applicationDetailSubSections ? (
+          <>
+            {hub.subSections && hub.subSections.length > 0 ? (
+              <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
+                {hub.subSections.map((sec) => (
+                  <div
+                    key={sec.heading}
+                    className="rounded-md border border-slate-200 border-t-2 border-t-[#0A2540] bg-white p-6"
+                  >
+                    <h2 className="text-lg font-bold text-[#0A2540]">{sec.heading}</h2>
+                    <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{sec.body}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {hub.ctaNote ? (
+              <p className="mt-6 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+                {hub.ctaNote}
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         {/* Recommended Fabric Categories */}
-        <div className="mt-10">
-          <h2 className="text-lg font-bold text-[#0A2540]">
-            {dict.applicationsPage.recommendedFabricsLabel}
-          </h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {hub.recommendedCategories.map((catSlug) => {
-              const cat = categories.find((c) => c.slug === catSlug);
-              if (!cat) return null;
-              return (
+        {vis.applicationDetailRecommendedFabrics && recommendedCats.length > 0 ? (
+          <div className="mt-10">
+            {dict.applicationsPage.recommendedFabricsLabel ? (
+              <h2 className="text-lg font-bold text-[#0A2540]">
+                {dict.applicationsPage.recommendedFabricsLabel}
+              </h2>
+            ) : null}
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {recommendedCats.map((cat) => (
                 <Link
                   key={cat.slug}
                   href={localizePath(locale, `/fabrics/${cat.slug}`)}
-                  className="group flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-[#0071BC]"
+                  className="group flex items-center justify-between rounded-md border border-slate-200 bg-white p-4 transition-colors hover:border-[#0A2540]"
                 >
                   <div>
                     <h3 className="text-sm font-bold text-[#0A2540] group-hover:text-[#0071BC]">
@@ -165,32 +182,34 @@ async function ApplicationDetailContent({
                     aria-hidden="true"
                   />
                 </Link>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
-        <div className="mt-10 flex flex-wrap gap-3 border-t border-slate-200 pt-8">
-          <Link
-            href={enquiryUrl}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#D96B0C]"
-          >
-            <span>{dict.common.sendBulkEnquiry}</span>
-            <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-          </Link>
+        {vis.applicationDetailCta ? (
+          <div className="mt-10 flex flex-wrap gap-3 border-t border-slate-200 pt-8">
+            <Link
+              href={enquiryUrl}
+              className="inline-flex items-center gap-2 rounded-md bg-[#0A2540] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#0071BC]"
+            >
+              <span>{dict.common.sendBulkEnquiry}</span>
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            </Link>
 
-          <AnalyticsActionLink
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            eventName="whatsapp_click"
-            eventParams={{ application: hub.slug }}
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-50 px-6 py-3.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
-          >
-            <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            <span>{dict.common.enquireWhatsApp}</span>
-          </AnalyticsActionLink>
-        </div>
+            <AnalyticsActionLink
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              eventName="whatsapp_click"
+              eventParams={{ application: hub.slug }}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#0A2540] transition-colors hover:border-[#0A2540] hover:bg-slate-50"
+            >
+              <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <span>{dict.common.enquireWhatsApp}</span>
+            </AnalyticsActionLink>
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import { DEFAULT_PAGE_SIZE, paginateItems, PaginationBar } from "@/components/PaginationBar";
 import { Plus, Search } from "lucide-react";
 import {
   ADMIN_INPUT_CLS,
@@ -60,6 +61,8 @@ export function FinishedProductsTab({
   const [activeLoc, setActiveLoc] = useState("en");
   const [translations, setTranslations] = useState<Record<string, FinishedProductLocaleData>>({});
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -83,6 +86,12 @@ export function FinishedProductsTab({
         (item.translations?.en?.name || "").toLowerCase().includes(q)
     );
   }, [finishedProducts, search]);
+
+  const { pageItems: paged, safePage } = paginateItems(
+    filtered,
+    page,
+    DEFAULT_PAGE_SIZE
+  );
 
   function resetForm() {
     setEditingSlug(null);
@@ -465,7 +474,11 @@ export function FinishedProductsTab({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              ref={searchInputRef}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Filter finished products..."
               className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 ps-8 pe-3 text-xs focus:border-[#0071BC] focus:bg-white focus:outline-none sm:w-auto"
             />
@@ -477,7 +490,7 @@ export function FinishedProductsTab({
           {filtered.length === 0 ? (
             <MobileEmptyState message={emptyMessage} />
           ) : (
-            filtered.map((item) => {
+            paged.map((item) => {
               const title = item.translations?.en?.name || item.slug;
               return (
                 <div
@@ -534,7 +547,7 @@ export function FinishedProductsTab({
               {filtered.length === 0 ? (
                 <DesktopEmptyRow colSpan={5} message={emptyMessage} />
               ) : (
-                filtered.map((item) => {
+                paged.map((item) => {
                   const title = item.translations?.en?.name || item.slug;
                   return (
                     <tr key={item.slug} className="hover:bg-slate-50/60">
@@ -570,6 +583,19 @@ export function FinishedProductsTab({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          variant="admin"
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPageChange={(next) => {
+            setPage(next);
+            searchInputRef.current?.closest("section")?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            });
+          }}
+        />
       </section>
     </div>
   );

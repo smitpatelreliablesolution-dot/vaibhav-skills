@@ -311,4 +311,10 @@ export const en: Dictionary = {
       "Enquiry records are stored securely in our commercial enquiry database and routed to our official company desks ({primaryEmail} and {additionalEmail}). Personal details are never transmitted to Google Analytics or shared with unauthorized third parties.",
     paragraph3Prefix: "To update or request deletion of your business enquiry data, contact",
   },
+  pagination: {
+    showing: "Showing {from}–{to} of {total}",
+    previous: "Previous",
+    next: "Next",
+    pageOf: "Page {page} of {totalPages}",
+  },
 };

@@ -251,4 +251,10 @@ export interface Dictionary {
     paragraph2: string;
     paragraph3Prefix: string;
   };
+  pagination?: {
+    showing: string;
+    previous: string;
+    next: string;
+    pageOf: string;
+  };
 }

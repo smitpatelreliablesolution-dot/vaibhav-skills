@@ -194,7 +194,7 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
 
   if (successRefId) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-8 shadow-xs">
+      <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-8 shadow-xs">
         <div className="flex items-start gap-4">
           <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" aria-hidden="true" />
           <div>
@@ -242,7 +242,7 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
     <form
       ref={formRef}
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="rounded-md border border-slate-200 bg-white p-6 shadow-xs sm:p-8"
       noValidate
     >
       <div className="border-b border-slate-100 pb-5">
@@ -623,7 +623,7 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-md bg-[#0A2540] px-7 py-3.5 text-sm font-semibold tracking-wide text-white shadow-xs transition-colors hover:bg-[#0071BC] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? (
             <>

@@ -311,4 +311,10 @@ export const ar: Dictionary = {
       "يتم حفظ سجلات الاستفسارات بأمان وإحالتها إلى مكاتبنا الرسمية ({primaryEmail} و {additionalEmail})، ولا يتم إرسال أي بيانات شخصية إلى تحليلات غوغل أو مشاركتها مع أطراف غير مصرح لها.",
     paragraph3Prefix: "لتحديث بيانات استفسارك التجاري أو طلب حذفها، يرجى التواصل على",
   },
+  pagination: {
+    showing: "عرض {from}–{to} من أصل {total}",
+    previous: "السابق",
+    next: "التالي",
+    pageOf: "صفحة {page} من {totalPages}",
+  },
 };
