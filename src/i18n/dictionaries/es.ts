@@ -311,4 +311,10 @@ export const es: Dictionary = {
       "Las consultas se almacenan de forma segura en nuestra base de datos comercial y se envían a nuestros correos oficiales ({primaryEmail} y {additionalEmail}). No se comparten datos personales con terceros no autorizados.",
     paragraph3Prefix: "Para actualizar o solicitar la eliminación de sus datos comerciales, escriba a",
   },
+  pagination: {
+    showing: "Mostrando {from}–{to} de {total}",
+    previous: "Anterior",
+    next: "Siguiente",
+    pageOf: "Página {page} de {totalPages}",
+  },
 };

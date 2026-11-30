@@ -4,6 +4,12 @@ import React, { useState } from "react";
 import Image from "next/image";
 import type { WeavePattern } from "@/data/catalog";
 import { isSvgUrl } from "@/lib/api-client";
+import { TextileSwatchArt } from "@/components/TextileSwatchArt";
+
+const DEFAULT_TEXTILE_PHOTOS: Partial<Record<WeavePattern, string>> = {
+  "metallic-jacquard": "/images/textiles/metallic-jacquard.jpg",
+  viscose: "/images/textiles/viscose.jpg",
+};
 
 interface FabricVisualProps {
   imageUrl?: string | null;
@@ -16,79 +22,75 @@ interface FabricVisualProps {
   aspectClass?: string;
 }
 
-const DEFAULT_LOGO_PATH = "/brand/vaibhav-main-logo.svg";
-
+/**
+ * Renders an Admin-uploaded studio textile photograph when present;
+ * otherwise renders verified studio textile photography or bespoke
+ * architectural macro weave artwork for that exact fabric construction.
+ */
 export function FabricVisual({
   imageUrl,
+  pattern,
   label,
   badgeText,
-  logoUrl = null,
-  brandName = "Vaibhav Silks",
   className = "",
   aspectClass = "aspect-[4/3]",
 }: FabricVisualProps) {
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
 
-  const validImageUrl = imageUrl && imageUrl !== failedImageUrl ? imageUrl : null;
+  const validImageUrl =
+    imageUrl && !failedUrls[imageUrl] ? imageUrl : null;
+  const fallbackPhoto = DEFAULT_TEXTILE_PHOTOS[pattern];
+  const validFallbackPhoto =
+    fallbackPhoto && !failedUrls[fallbackPhoto] ? fallbackPhoto : null;
 
-  if (validImageUrl) {
+  const activePhotoUrl = validImageUrl ?? validFallbackPhoto;
+
+  if (activePhotoUrl) {
+    const useNativeImg = isSvgUrl(activePhotoUrl);
     return (
       <div
-        className={`relative overflow-hidden border border-slate-200/80 bg-slate-100 ${aspectClass} ${className}`}
+        className={`relative overflow-hidden bg-slate-100 select-none ${aspectClass} ${className}`}
       >
-        <Image
-          key={validImageUrl}
-          src={validImageUrl}
-          alt={label}
-          fill
-          unoptimized={isSvgUrl(validImageUrl)}
-          sizes="(max-width: 768px) 100vw, 50vw"
-          className="object-cover"
-          onError={() => setFailedImageUrl(validImageUrl)}
-        />
+        {useNativeImg ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={activePhotoUrl}
+            alt={label}
+            className="h-full w-full object-cover"
+            onError={() =>
+              setFailedUrls((prev) => ({ ...prev, [activePhotoUrl]: true }))
+            }
+          />
+        ) : (
+          <Image
+            src={activePhotoUrl}
+            alt={label}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="object-cover"
+            onError={() =>
+              setFailedUrls((prev) => ({ ...prev, [activePhotoUrl]: true }))
+            }
+          />
+        )}
+        {badgeText && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A2540]/70 via-[#0A2540]/20 to-transparent px-3 py-2">
+            <span className="text-[10px] font-semibold tracking-widest text-white/95 uppercase">
+              {badgeText}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
 
-  const activeLogoSrc =
-    logoUrl && logoUrl !== failedLogoUrl ? logoUrl : DEFAULT_LOGO_PATH;
-
   return (
-    <div
-      className={`relative overflow-hidden border border-slate-200/80 bg-gradient-to-br from-slate-50/60 via-white to-slate-100/60 ${aspectClass} ${className}`}
-      role="img"
-      aria-label={label}
-    >
-      <div
-        className="bg-weave-grid pointer-events-none absolute inset-0 opacity-30"
-        aria-hidden="true"
-      />
-      <div className="relative h-full w-full p-4 sm:p-5">
-        <div className="relative h-full w-full">
-          <Image
-            key={activeLogoSrc}
-            src={activeLogoSrc}
-            alt={brandName}
-            fill
-            unoptimized={isSvgUrl(activeLogoSrc)}
-            sizes="(max-width: 768px) 100vw, 50vw"
-            className="object-contain"
-            onError={() => {
-              if (logoUrl && activeLogoSrc === logoUrl) {
-                setFailedLogoUrl(logoUrl);
-              }
-            }}
-          />
-        </div>
-      </div>
-      {badgeText ? (
-        <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center">
-          <span className="line-clamp-1 max-w-full rounded-full border border-slate-200/90 bg-white/90 px-2.5 py-0.5 text-[10px] font-medium text-slate-600 shadow-2xs backdrop-blur-[1px]">
-            {badgeText}
-          </span>
-        </div>
-      ) : null}
-    </div>
+    <TextileSwatchArt
+      pattern={pattern}
+      label={label}
+      badgeText={badgeText}
+      aspectClass={aspectClass}
+      className={className}
+    />
   );
 }

@@ -36,8 +36,15 @@ export const metadata: Metadata = {
 
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[#F8FAFC] text-slate-900">{children}</body>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jakarta.variable} h-full antialiased`}
+    >
+      <body suppressHydrationWarning className="min-h-full bg-[#F8FAFC] text-slate-900">
+        {children}
+      </body>
     </html>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 export default function LocaleNotFound() {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center bg-white px-4 py-16 text-center">
-      <div className="max-w-md space-y-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-8 shadow-xs">
+      <div className="max-w-md space-y-5 rounded-md border border-slate-200 bg-slate-50/70 p-8 shadow-xs">
         <Image
           src="/brand/vaibhav-mark.svg"
           alt="Vaibhav Silks"
