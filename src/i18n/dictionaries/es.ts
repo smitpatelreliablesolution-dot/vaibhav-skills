@@ -3,7 +3,7 @@ import type { Dictionary } from "../types";
 export const es: Dictionary = {
   common: {
     brandFull: "Vaibhav Silks",
-    establishedBadge: "Desde 1990 • Surat, India",
+    establishedBadge: "Desde {year} • Surat, India",
     suratLocation: "Surat, Gujarat, India",
     b2bBulkNotice: "Venta al por Mayor B2B y Exportación en Contenedor Completo",
     exploreFabrics: "Explorar Tejidos",
@@ -13,10 +13,11 @@ export const es: Dictionary = {
     enquireForProduct: "Cotizar esta Calidad",
     viewCategory: "Explorar Categoría",
     viewSpecifications: "Ver Especificaciones",
-    allCategories: "Ver las 13 Categorías de Tejidos",
+    allCategories: "Ver las {count} Categorías de Tejidos",
     backToFabrics: "Todas las Categorías de Tejidos",
     breadcrumbHome: "Inicio",
     awaitingPhotoLabel: "Fotografía Original Pendiente de Carga por el Propietario",
+    emptyCatalogLabel: "No hay elementos disponibles actualmente en esta sección.",
     pendingSpecNotice: "Confirmado según Ficha Maestra / Especificación del Comprador",
     catalogueDownloadLabel: "Solicitar Catálogo PDF Aprobado",
     languageLabel: "Idioma",
@@ -34,8 +35,8 @@ export const es: Dictionary = {
     export: "Exportación",
     contact: "Contacto",
     requestQuote: "Solicitar Cotización",
-    viewAllFabrics: "Las 13 Categorías de Tejidos",
-    viewAllFinished: "Los 7 Productos Terminados",
+    viewAllFabrics: "Las {count} Categorías de Tejidos",
+    viewAllFinished: "Los {count} Productos Terminados",
     viewAllApplications: "Aplicaciones y Mercados Regionales",
   },
   home: {
@@ -47,9 +48,9 @@ export const es: Dictionary = {
     heroSubtitle: "Tejidos Planos de Poliéster, Viscosa, Nylon y Mezclas",
     heroMetrics: {
       estLabel: "Fundada en",
-      estValue: "Desde 1990",
+      estValue: "Desde {year}",
       categoriesLabel: "Catálogo Textil",
-      categoriesValue: "13 Familias de Tejidos",
+      categoriesValue: "{count} Familias de Tejidos",
       exportLabel: "Exportación FCL",
       exportValue: "Contenedores 20' y 40'",
       facilityLabel: "Planta en Surat",
@@ -60,11 +61,11 @@ export const es: Dictionary = {
     aboutBody:
       "Fundada en 1990 en Surat, India, Vaibhav Silks es fabricante y exportador de tejidos planos. Nos especializamos en poliéster, viscosa (rayón), nylon y mezclas en calidades teñidas lisas, estampadas digitalmente, decorativas y especiales para confección, bordado, estampación, vestimenta tradicional, moda modesta, uniformes y lencería. Abastecemos a importadores, mayoristas, distribuidores y fabricantes de prendas.",
     fabricsEyebrow: "NUESTRA GAMA DE TEJIDOS",
-    fabricsHeading: "13 Categorías de Tejidos Planos",
+    fabricsHeading: "{count} Categorías de Tejidos Planos",
     fabricsSubheading:
       "Organizadas por ligamento, composición de hilado y aplicación comercial para compras mayoristas y exportación.",
     finishedEyebrow: "PRODUCTOS TEXTILES TERMINADOS",
-    finishedHeading: "7 Líneas de Productos Terminados al por Mayor",
+    finishedHeading: "{count} Líneas de Productos Terminados al por Mayor",
     finishedSubheading:
       "Bufandas, hijabs, shaylas, estolas, dupattas, saris y dupattas de uniforme producidos según especificaciones de volumen.",
     applicationsEyebrow: "APLICACIONES TEXTILES",
@@ -210,6 +211,15 @@ export const es: Dictionary = {
     referenceIdLabel: "ID de Referencia:",
     resetButton: "Enviar Otra Consulta",
     errorGeneric: "Verifique todos los campos obligatorios e inténtelo nuevamente.",
+    validation: {
+      requiredMin2: "Ingrese al menos 2 caracteres.",
+      required: "Este campo es obligatorio.",
+      emailRequired: "El correo electrónico es obligatorio.",
+      emailInvalid: "Ingrese un correo electrónico válido.",
+      consentRequired: "Por favor acepte el aviso de privacidad antes de enviar.",
+      fileInvalid: "Archivos permitidos: JPG, PNG, WEBP o PDF (máx. 5 MB).",
+      fixErrorsBanner: "Revise y corrija los campos marcados arriba.",
+    },
   },
   contactDetails: {
     officeCardTitle: "Oficina Central y Planta de Inspección en Surat",
@@ -290,5 +300,15 @@ export const es: Dictionary = {
     contactColTitle: "Oficina y Contacto B2B",
     approvalPreviewNotice:
       "Vista Previa B2B de Diseño y Especificaciones — Los datos técnicos pendientes de maestro aprobado se señalan con transparencia.",
+  },
+  privacyPage: {
+    seoTitle: "Aviso de Privacidad",
+    seoDescription: "Privacidad y tratamiento de consultas comerciales B2B.",
+    h1: "Aviso de Privacidad",
+    paragraph1:
+      "{brandName} ({address}) recopila datos de contacto comercial, especificaciones textiles y adjuntos enviados a través de nuestros formularios B2B únicamente para responder con cotizaciones mayoristas y de exportación.",
+    paragraph2:
+      "Las consultas se almacenan de forma segura en nuestra base de datos comercial y se envían a nuestros correos oficiales ({primaryEmail} y {additionalEmail}). No se comparten datos personales con terceros no autorizados.",
+    paragraph3Prefix: "Para actualizar o solicitar la eliminación de sus datos comerciales, escriba a",
   },
 };

@@ -2,10 +2,12 @@ import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CheckCircle2, Container, Ship } from "lucide-react";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { ArrowRight, CheckCircle2, Container, FileDown, Ship } from "lucide-react";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { getLiveCompany } from "@/lib/catalog-data";
+import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export async function generateMetadata({
@@ -14,13 +16,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
     title: dict.exportPage.seoTitle,
     description: dict.exportPage.seoDescription,
-    alternates: buildLocalizedAlternates(locale, "/export"),
+    alternates: buildLocalizedAlternates(locale, "/export", company.locales),
   };
 }
 
@@ -42,8 +45,9 @@ async function ExportContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+  const dict = await getLiveDictionary(locale);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -111,14 +115,28 @@ async function ExportContent({
             ))}
           </ul>
 
-          <div className="mt-6">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
             <Link
               href={localizePath(locale, "/contact-us")}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-6 py-3 text-sm font-semibold text-white hover:bg-[#D96B0C]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5821F] px-6 py-3 text-sm font-semibold text-white hover:bg-[#D96B0C]"
             >
               <span>{dict.common.sendBulkEnquiry}</span>
               <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
             </Link>
+
+            {company.cataloguePdfUrl ? (
+              <AnalyticsActionLink
+                href={company.cataloguePdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                eventName="catalogue_download"
+                eventParams={{ location: "export_page" }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#0071BC] bg-[#0071BC]/5 px-6 py-3 text-sm font-semibold text-[#0071BC] hover:bg-[#0071BC] hover:text-white"
+              >
+                <FileDown className="h-4 w-4" aria-hidden="true" />
+                <span>{dict.common.catalogueDownloadLabel}</span>
+              </AnalyticsActionLink>
+            ) : null}
           </div>
         </div>
       </div>

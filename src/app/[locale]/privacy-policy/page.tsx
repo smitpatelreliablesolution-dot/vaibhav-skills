@@ -2,11 +2,28 @@ import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildLocalizedAlternates } from "@/lib/seo";
-import { COMPANY } from "@/data/company";
+import { getLiveCompany } from "@/lib/catalog-data";
+import { EmailLink, RichEmailText } from "@/components/EmailLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
+
+function interpolateCompanyTokens(
+  template: string,
+  company: {
+    brandName: string;
+    address: string;
+    primaryEmail: string;
+    additionalEmail: string;
+  }
+) {
+  return template
+    .replaceAll("{brandName}", company.brandName)
+    .replaceAll("{address}", company.address)
+    .replaceAll("{primaryEmail}", company.primaryEmail)
+    .replaceAll("{additionalEmail}", company.additionalEmail);
+}
 
 export async function generateMetadata({
   params,
@@ -14,13 +31,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
-    title: `${dict.common.privacyLink} | ${COMPANY.brandName}`,
-    description: `${COMPANY.brandName} B2B commercial enquiry privacy and data handling notice.`,
-    alternates: buildLocalizedAlternates(locale, "/privacy-policy"),
+    title: `${dict.privacyPage.seoTitle} | ${company.brandName}`,
+    description: `${company.brandName} — ${dict.privacyPage.seoDescription}`,
+    alternates: buildLocalizedAlternates(locale, "/privacy-policy", company.locales),
   };
 }
 
@@ -42,8 +60,9 @@ async function PrivacyPolicyContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+  const dict = await getLiveDictionary(locale);
 
   return (
     <div className="bg-white py-12 sm:py-16">
@@ -53,30 +72,33 @@ async function PrivacyPolicyContent({
             {dict.common.breadcrumbHome}
           </Link>
           <span>/</span>
-          <span className="font-semibold text-[#0A2540]">{dict.common.privacyLink}</span>
+          <span className="font-semibold text-[#0A2540]">{dict.privacyPage.h1}</span>
         </nav>
 
-        <h1 className="text-3xl font-extrabold text-[#0A2540]">{dict.common.privacyLink}</h1>
+        <h1 className="text-3xl font-extrabold text-[#0A2540]">{dict.privacyPage.h1}</h1>
         <div className="mt-6 space-y-4 text-sm leading-relaxed text-slate-700">
           <p>
-            {COMPANY.brandName} ({COMPANY.address.full}) collects business contact details, fabric
-            specifications and optional sample attachments submitted through our B2B enquiry forms
-            solely to respond to wholesale and export quotation requests.
+            <RichEmailText
+              text={interpolateCompanyTokens(dict.privacyPage.paragraph1, company)}
+              locale={locale}
+              analyticsLocation="privacy_policy"
+            />
           </p>
           <p>
-            Enquiry records are stored securely in our commercial enquiry database and routed to our
-            official company desks ({COMPANY.contact.primaryEmail} and{" "}
-            {COMPANY.contact.additionalEmail}). Personal details are never transmitted to Google
-            Analytics or shared with unauthorized third parties.
+            <RichEmailText
+              text={interpolateCompanyTokens(dict.privacyPage.paragraph2, company)}
+              locale={locale}
+              analyticsLocation="privacy_policy"
+            />
           </p>
           <p>
-            To update or request deletion of your business enquiry data, contact{" "}
-            <a
-              href={`mailto:${COMPANY.contact.primaryEmail}`}
-              className="font-semibold text-[#0071BC] hover:underline"
-            >
-              {COMPANY.contact.primaryEmail}
-            </a>
+            {dict.privacyPage.paragraph3Prefix}{" "}
+            <EmailLink
+              email={company.primaryEmail}
+              locale={locale}
+              analyticsLocation="privacy_policy"
+              className="font-semibold text-[#0071BC] underline-offset-2 hover:underline"
+            />
             .
           </p>
         </div>

@@ -2,13 +2,19 @@ import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight } from "lucide-react";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { ArrowRight, FileDown, Package } from "lucide-react";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
+import { formatDynamicCount } from "@/i18n/format";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
-import { TextileSwatchArt } from "@/components/TextileSwatchArt";
+import {
+  getLiveCategories,
+  getLiveCompany,
+  getLiveProducts,
+} from "@/lib/catalog-data";
+import { FabricVisual } from "@/components/FabricVisual";
+import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
-import { fetchCategories, fetchProducts } from "@/lib/api-client";
 
 export async function generateMetadata({
   params,
@@ -16,13 +22,17 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
-  const dict = await getLiveDictionary(locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
+  const [dict, categories] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveCategories(locale),
+  ]);
 
   return {
-    title: `${dict.home.fabricsHeading} | ${dict.common.brandFull}`,
+    title: `${formatDynamicCount(dict.home.fabricsHeading, categories.length, locale)} | ${company.brandName}`,
     description: dict.home.fabricsSubheading,
-    alternates: buildLocalizedAlternates(locale, "/fabrics"),
+    alternates: buildLocalizedAlternates(locale, "/fabrics", company.locales),
   };
 }
 
@@ -44,15 +54,14 @@ async function FabricsIndexContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  // Fetch categories from MongoDB via backend API
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const categories = (await fetchCategories()) as any[];
-  // Fetch all products once and group by category
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allProducts = (await fetchProducts()) as any[];
+  const [dict, categories, allProducts] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveCategories(locale),
+    getLiveProducts(locale),
+  ]);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -77,24 +86,45 @@ async function FabricsIndexContent({
           <span className="font-semibold text-[#0A2540]">{dict.nav.fabrics}</span>
         </nav>
 
-        <div className="max-w-3xl">
-          <p className="text-xs font-bold tracking-widest text-[#0071BC] uppercase">
-            {dict.home.fabricsEyebrow}
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
-            {dict.home.fabricsHeading}
-          </h1>
-          <p className="mt-3 text-base leading-relaxed text-slate-600">
-            {dict.home.fabricsSubheading}
-          </p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="max-w-3xl">
+            <p className="text-xs font-bold tracking-widest text-[#0071BC] uppercase">
+              {dict.home.fabricsEyebrow}
+            </p>
+            <h1 className="mt-2 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
+              {formatDynamicCount(dict.home.fabricsHeading, categories.length, locale)}
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-slate-600">
+              {dict.home.fabricsSubheading}
+            </p>
+          </div>
+
+          {company.cataloguePdfUrl ? (
+            <AnalyticsActionLink
+              href={company.cataloguePdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              eventName="catalogue_download"
+              eventParams={{ location: "fabrics_index" }}
+              className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-[#0071BC] bg-[#0071BC]/5 px-4 py-2.5 text-xs font-semibold text-[#0071BC] transition-colors hover:bg-[#0071BC] hover:text-white sm:w-auto"
+            >
+              <FileDown className="h-4 w-4" aria-hidden="true" />
+              <span>{dict.common.catalogueDownloadLabel}</span>
+            </AnalyticsActionLink>
+          ) : null}
         </div>
 
+        {categories.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-600">
+            {dict.common.emptyCatalogLabel}
+          </div>
+        ) : (
         <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {categories.map((category) => {
-            const name = category.translations?.[locale]?.name ?? category.translations?.en?.name ?? category.slug;
-            const intro = category.translations?.[locale]?.intro ?? category.translations?.en?.intro ?? "";
             const products = allProducts.filter(
-              (p) => p.canonicalCategorySlug === category.slug || p.canonicalCategory === category.slug
+              (p) =>
+                p.canonicalCategory === category.slug ||
+                p.crossLinkedCategories.includes(category.slug)
             );
             return (
               <div
@@ -102,10 +132,13 @@ async function FabricsIndexContent({
                 className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition-shadow hover:shadow-md"
               >
                 <Link href={localizePath(locale, `/fabrics/${category.slug}`)}>
-                  <TextileSwatchArt
+                  <FabricVisual
+                    imageUrl={category.imageUrl}
                     pattern={category.pattern}
-                    label={name}
+                    label={category.name}
                     badgeText={dict.common.awaitingPhotoLabel}
+                    logoUrl={company.logoUrl}
+                    brandName={company.brandName}
                     aspectClass="aspect-[16/9]"
                     className="border-x-0 border-t-0"
                   />
@@ -116,13 +149,22 @@ async function FabricsIndexContent({
                       href={localizePath(locale, `/fabrics/${category.slug}`)}
                       className="text-lg font-bold text-[#0A2540] hover:text-[#0071BC]"
                     >
-                      {name}
+                      {category.name}
                     </Link>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">
-                      #{category.sortOrder}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        title="Products in category"
+                        className="inline-flex items-center gap-1 rounded bg-[#0071BC]/10 px-2 py-0.5 text-xs font-bold text-[#0071BC]"
+                      >
+                        <Package className="h-3 w-3" aria-hidden="true" />
+                        <span>{products.length}</span>
+                      </span>
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">
+                        #{category.sortOrder}
+                      </span>
+                    </div>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{intro}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{category.intro}</p>
 
                   {products.length > 0 ? (
                     <div className="mt-4 border-t border-slate-100 pt-3">
@@ -132,7 +174,7 @@ async function FabricsIndexContent({
                             <Link
                               href={localizePath(
                                 locale,
-                                `/fabrics/${prod.canonicalCategorySlug ?? prod.canonicalCategory}/${prod.slug}`
+                                `/fabrics/${prod.canonicalCategory}/${prod.slug}`
                               )}
                               className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-[#0071BC] hover:text-[#0071BC]"
                             >
@@ -155,7 +197,7 @@ async function FabricsIndexContent({
                     <Link
                       href={localizePath(
                         locale,
-                        `/contact-us?product=${encodeURIComponent(name)}`
+                        `/contact-us?product=${encodeURIComponent(category.name)}`
                       )}
                       className="text-xs font-semibold text-[#F5821F] hover:underline"
                     >
@@ -167,6 +209,7 @@ async function FabricsIndexContent({
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import type { Dictionary } from "../types";
 export const fr: Dictionary = {
   common: {
     brandFull: "Vaibhav Silks",
-    establishedBadge: "Depuis 1990 • Surat, Inde",
+    establishedBadge: "Depuis {year} • Surat, Inde",
     suratLocation: "Surat, Gujarat, Inde",
     b2bBulkNotice: "Vente en Gros B2B & Exportation par Conteneur Complet",
     exploreFabrics: "Découvrir les Tissus",
@@ -13,10 +13,11 @@ export const fr: Dictionary = {
     enquireForProduct: "Demander un Devis pour cette Qualité",
     viewCategory: "Explorer la Catégorie",
     viewSpecifications: "Voir les Spécifications",
-    allCategories: "Voir les 13 Catégories de Tissus",
+    allCategories: "Voir les {count} Catégories de Tissus",
     backToFabrics: "Toutes les Catégories de Tissus",
     breadcrumbHome: "Accueil",
     awaitingPhotoLabel: "Photographie Originale en Attente de Validation Propriétaire",
+    emptyCatalogLabel: "Aucun élément disponible actuellement dans cette section.",
     pendingSpecNotice: "Confirmé selon Fiche Technique / Spécification Acheteur",
     catalogueDownloadLabel: "Demander le Catalogue PDF Approuvé",
     languageLabel: "Langue",
@@ -34,8 +35,8 @@ export const fr: Dictionary = {
     export: "Exportation",
     contact: "Contact",
     requestQuote: "Demander un Devis",
-    viewAllFabrics: "Toutes les 13 Catégories",
-    viewAllFinished: "Les 7 Produits Finis",
+    viewAllFabrics: "Toutes les {count} Catégories",
+    viewAllFinished: "Les {count} Produits Finis",
     viewAllApplications: "Applications & Marchés Régionaux",
   },
   home: {
@@ -47,9 +48,9 @@ export const fr: Dictionary = {
     heroSubtitle: "Tissus en Polyester, Viscose, Nylon et Mélanges",
     heroMetrics: {
       estLabel: "Fondée en",
-      estValue: "Depuis 1990",
+      estValue: "Depuis {year}",
       categoriesLabel: "Catalogue Tissé",
-      categoriesValue: "13 Familles de Tissus",
+      categoriesValue: "{count} Familles de Tissus",
       exportLabel: "Export Conteneur",
       exportValue: "FCL 20' & 40'",
       facilityLabel: "Atelier Surat",
@@ -60,11 +61,11 @@ export const fr: Dictionary = {
     aboutBody:
       "Fondée en 1990 à Surat en Inde, Vaibhav Silks est un fabricant et exportateur de tissus tissés (tissus en gros). Nous sommes spécialisés dans le polyester, la viscose (rayonne), le nylon et les mélanges : tissus teints unis, imprimés numériquement, décoratifs et techniques pour l'habillement, la broderie, l'impression, les tenues traditionnelles (tissu pour caftan, tissu pour gandoura), la mode pudique, les uniformes et les accessoires.",
     fabricsEyebrow: "NOTRE GAMME DE TISSUS",
-    fabricsHeading: "13 Catégories de Tissus Tissés",
+    fabricsHeading: "{count} Catégories de Tissus Tissés",
     fabricsSubheading:
       "Classées par armure, composition des fils et usage commercial pour les importateurs et grossistes textiles.",
     finishedEyebrow: "PRODUITS TEXTILES FINIS",
-    finishedHeading: "7 Gammes de Produits Finis en Gros",
+    finishedHeading: "{count} Gammes de Produits Finis en Gros",
     finishedSubheading:
       "Écharpes, hijabs, shaylas, étoles, dupattas, saris et dupattas d'uniformes fabriqués selon vos spécifications de volume.",
     applicationsEyebrow: "APPLICATIONS INDUSTRIELLES & MODE",
@@ -210,6 +211,15 @@ export const fr: Dictionary = {
     referenceIdLabel: "Numéro de Référence :",
     resetButton: "Envoyer une Autre Demande",
     errorGeneric: "Veuillez vérifier tous les champs obligatoires et réessayer.",
+    validation: {
+      requiredMin2: "Veuillez saisir au moins 2 caractères.",
+      required: "Ce champ est obligatoire.",
+      emailRequired: "L'adresse e-mail est obligatoire.",
+      emailInvalid: "Veuillez saisir une adresse e-mail valide.",
+      consentRequired: "Veuillez cocher la case de confidentialité avant d'envoyer.",
+      fileInvalid: "Formats autorisés : JPG, PNG, WEBP ou PDF (max 5 Mo).",
+      fixErrorsBanner: "Veuillez vérifier et corriger les champs indiqués ci-dessus.",
+    },
   },
   contactDetails: {
     officeCardTitle: "Siège Social & Centre d'Inspection à Surat",
@@ -290,5 +300,15 @@ export const fr: Dictionary = {
     contactColTitle: "Siège & Contact B2B",
     approvalPreviewNotice:
       "Aperçu Design & Spécifications B2B — Les données techniques en attente de validation du fichier maître sont clairement indiquées.",
+  },
+  privacyPage: {
+    seoTitle: "Avis de Confidentialité",
+    seoDescription: "Confidentialité et traitement des demandes commerciales B2B.",
+    h1: "Avis de Confidentialité",
+    paragraph1:
+      "{brandName} ({address}) collecte les coordonnées professionnelles, spécifications textiles et pièces jointes envoyées via nos formulaires B2B uniquement pour répondre aux demandes de devis en gros et à l'export.",
+    paragraph2:
+      "Les demandes sont enregistrées en toute sécurité dans notre base commerciale et transmises à nos bureaux officiels ({primaryEmail} et {additionalEmail}). Aucune donnée personnelle n'est transmise à Google Analytics.",
+    paragraph3Prefix: "Pour modifier ou demander la suppression de vos données, contactez",
   },
 };

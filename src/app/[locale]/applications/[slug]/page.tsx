@@ -3,15 +3,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Globe2, MessageCircle } from "lucide-react";
-import {
-  APPLICATION_HUBS,
-  getApplicationBySlug,
-  getCategoryBySlug,
-} from "@/data/catalog";
-import { buildWhatsAppUrl } from "@/data/company";
-import { LOCALES, isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { APPLICATION_HUBS } from "@/data/catalog";
+import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import {
+  buildLiveWhatsAppUrl,
+  getLiveApplication,
+  getLiveCategories,
+  getLiveCompany,
+} from "@/lib/catalog-data";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
@@ -31,14 +32,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale)) return {};
-  const hub = getApplicationBySlug(slug);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
+  const hub = await getLiveApplication(slug, locale);
   if (!hub) return {};
 
   return {
-    title: hub.seoTitle[locale],
-    description: hub.seoDescription[locale],
-    alternates: buildLocalizedAlternates(locale, `/applications/${hub.slug}`),
+    title: hub.seoTitle,
+    description: hub.seoDescription,
+    alternates: buildLocalizedAlternates(locale, `/applications/${hub.slug}`, company.locales),
   };
 }
 
@@ -60,23 +62,29 @@ async function ApplicationDetailContent({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const hub = getApplicationBySlug(slug);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+
+  const [hub, dict, categories] = await Promise.all([
+    getLiveApplication(slug, locale),
+    getLiveDictionary(locale),
+    getLiveCategories(locale),
+  ]);
   if (!hub) notFound();
 
-  const dict = await getLiveDictionary(locale as Locale);
-  const whatsappUrl = buildWhatsAppUrl(
-    dict.productPage.whatsappMessageTemplate.replace("{product}", hub.title.en)
+  const whatsappUrl = buildLiveWhatsAppUrl(
+    dict.productPage.whatsappMessageTemplate.replace("{product}", hub.englishTitle || hub.title),
+    company.whatsappDigits
   );
   const enquiryUrl = localizePath(
     locale,
-    `/contact-us?product=${encodeURIComponent(hub.title.en)}`
+    `/contact-us?product=${encodeURIComponent(hub.englishTitle || hub.title)}`
   );
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
     { name: dict.nav.applications, url: localizePath(locale, "/applications") },
-    { name: hub.title[locale], url: localizePath(locale, `/applications/${hub.slug}`) },
+    { name: hub.title, url: localizePath(locale, `/applications/${hub.slug}`) },
   ]);
 
   return (
@@ -98,31 +106,28 @@ async function ApplicationDetailContent({
             {dict.nav.applications}
           </Link>
           <span>/</span>
-          <span className="font-semibold text-[#0A2540]">{hub.title[locale]}</span>
+          <span className="font-semibold text-[#0A2540]">{hub.title}</span>
         </nav>
 
         {hub.countriesOrFocus ? (
           <div className="inline-flex items-center gap-2 rounded-full border border-[#0071BC]/20 bg-[#0071BC]/5 px-3.5 py-1 text-xs font-bold text-[#0071BC]">
             <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{hub.countriesOrFocus[locale]}</span>
+            <span>{hub.countriesOrFocus}</span>
           </div>
         ) : null}
 
-        <h1 className="mt-3 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
-          {hub.h1[locale]}
-        </h1>
+        <h1 className="mt-3 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">{hub.h1}</h1>
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8">
-          <p className="text-base leading-relaxed text-slate-700">{hub.body[locale]}</p>
+          <p className="text-base leading-relaxed text-slate-700">{hub.body}</p>
         </div>
 
-        {/* Country sub-sections (e.g. Morocco, Algeria, Egypt on North Africa hub) */}
         {hub.subSections && hub.subSections.length > 0 ? (
           <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
             {hub.subSections.map((sec) => (
-              <div key={sec.heading.en} className="rounded-2xl border border-slate-200 bg-white p-6">
-                <h2 className="text-lg font-bold text-[#0A2540]">{sec.heading[locale]}</h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{sec.body[locale]}</p>
+              <div key={sec.heading} className="rounded-2xl border border-slate-200 bg-white p-6">
+                <h2 className="text-lg font-bold text-[#0A2540]">{sec.heading}</h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{sec.body}</p>
               </div>
             ))}
           </div>
@@ -130,7 +135,7 @@ async function ApplicationDetailContent({
 
         {hub.ctaNote ? (
           <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
-            {hub.ctaNote[locale]}
+            {hub.ctaNote}
           </p>
         ) : null}
 
@@ -141,7 +146,7 @@ async function ApplicationDetailContent({
           </h2>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {hub.recommendedCategories.map((catSlug) => {
-              const cat = getCategoryBySlug(catSlug);
+              const cat = categories.find((c) => c.slug === catSlug);
               if (!cat) return null;
               return (
                 <Link
@@ -151,11 +156,9 @@ async function ApplicationDetailContent({
                 >
                   <div>
                     <h3 className="text-sm font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                      {cat.name[locale]}
+                      {cat.name}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                      {cat.shortTagline[locale]}
-                    </p>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-500">{cat.shortTagline}</p>
                   </div>
                   <ArrowRight
                     className="h-4 w-4 shrink-0 text-[#0071BC] rtl:rotate-180"

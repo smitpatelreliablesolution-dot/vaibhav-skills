@@ -3,12 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Info, MessageCircle } from "lucide-react";
-import { FINISHED_PRODUCTS, getFinishedProductBySlug } from "@/data/catalog";
-import { buildWhatsAppUrl } from "@/data/company";
-import { LOCALES, isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { FINISHED_PRODUCTS } from "@/data/catalog";
+import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import {
+  buildLiveWhatsAppUrl,
+  getLiveCompany,
+  getLiveFinishedProduct,
+} from "@/lib/catalog-data";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
+import { FabricVisual } from "@/components/FabricVisual";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export function generateStaticParams() {
@@ -27,15 +32,23 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale)) return {};
-  const item = getFinishedProductBySlug(slug);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
+  const [item, dict] = await Promise.all([
+    getLiveFinishedProduct(slug, locale),
+    getLiveDictionary(locale),
+  ]);
   if (!item) return {};
 
-  const title = `${item.name[locale]} Wholesale Supplier & Exporter | Vaibhav Silks`;
+  const title = `${item.name} — ${dict.categoryPage.titleSuffix}`;
   return {
     title,
-    description: item.description[locale],
-    alternates: buildLocalizedAlternates(locale, `/finished-textile-products/${item.slug}`),
+    description: item.description,
+    alternates: buildLocalizedAlternates(
+      locale,
+      `/finished-textile-products/${item.slug}`,
+      company.locales
+    ),
   };
 }
 
@@ -57,23 +70,28 @@ async function FinishedProductContent({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const item = getFinishedProductBySlug(slug);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+
+  const [item, dict] = await Promise.all([
+    getLiveFinishedProduct(slug, locale),
+    getLiveDictionary(locale),
+  ]);
   if (!item) notFound();
 
-  const dict = await getLiveDictionary(locale as Locale);
-  const whatsappUrl = buildWhatsAppUrl(
-    dict.productPage.whatsappMessageTemplate.replace("{product}", item.name.en)
+  const whatsappUrl = buildLiveWhatsAppUrl(
+    dict.productPage.whatsappMessageTemplate.replace("{product}", item.englishName || item.name),
+    company.whatsappDigits
   );
   const enquiryUrl = localizePath(
     locale,
-    `/contact-us?product=${encodeURIComponent(item.name.en)}`
+    `/contact-us?product=${encodeURIComponent(item.englishName || item.name)}`
   );
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
     { name: dict.nav.finishedProducts, url: localizePath(locale, "/finished-textile-products") },
-    { name: item.name[locale], url: localizePath(locale, `/finished-textile-products/${item.slug}`) },
+    { name: item.name, url: localizePath(locale, `/finished-textile-products/${item.slug}`) },
   ]);
 
   return (
@@ -98,15 +116,28 @@ async function FinishedProductContent({
             {dict.nav.finishedProducts}
           </Link>
           <span>/</span>
-          <span className="font-semibold text-[#0A2540]">{item.name[locale]}</span>
+          <span className="font-semibold text-[#0A2540]">{item.name}</span>
         </nav>
 
-        <h1 className="text-3xl font-extrabold text-[#0A2540] sm:text-4xl">{item.name[locale]}</h1>
-        <p className="mt-3 text-base leading-relaxed text-slate-700">{item.description[locale]}</p>
+        <h1 className="text-3xl font-extrabold text-[#0A2540] sm:text-4xl">{item.name}</h1>
+        <p className="mt-3 text-base leading-relaxed text-slate-700">{item.description}</p>
 
         <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700">
           <Info className="h-4 w-4 shrink-0 text-[#0071BC]" aria-hidden="true" />
           <span>{dict.finishedPage.bulkOnlyNote}</span>
+        </div>
+
+        <div className="mt-6 max-w-xl">
+          <FabricVisual
+            imageUrl={item.imageUrl}
+            pattern="specialty"
+            label={item.name}
+            badgeText={dict.common.awaitingPhotoLabel}
+            logoUrl={company.logoUrl}
+            brandName={company.brandName}
+            aspectClass="aspect-[16/9]"
+            className="rounded-2xl shadow-sm"
+          />
         </div>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-[#F8FAFC]">
@@ -115,19 +146,19 @@ async function FinishedProductContent({
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.dimensionsLabel}
               </dt>
-              <dd className="text-sm text-slate-700 sm:col-span-8">{item.dimensions[locale]}</dd>
+              <dd className="text-sm text-slate-700 sm:col-span-8">{item.dimensions}</dd>
             </div>
             <div className="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-12">
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.fabricChoicesLabel}
               </dt>
-              <dd className="text-sm text-slate-700 sm:col-span-8">{item.fabricChoices[locale]}</dd>
+              <dd className="text-sm text-slate-700 sm:col-span-8">{item.fabricChoices}</dd>
             </div>
             <div className="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-12">
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.finishingLabel}
               </dt>
-              <dd className="text-sm text-slate-700 sm:col-span-8">{item.finishing[locale]}</dd>
+              <dd className="text-sm text-slate-700 sm:col-span-8">{item.finishing}</dd>
             </div>
           </dl>
         </div>
@@ -138,7 +169,7 @@ async function FinishedProductContent({
               href={localizePath(locale, "/fabrics/uniform-fabrics")}
               className="font-semibold text-[#0071BC] hover:underline"
             >
-              {dict.home.fabricsEyebrow}: Uniform Fabrics Hub →
+              {dict.home.fabricsEyebrow} →
             </Link>
           </div>
         ) : null}

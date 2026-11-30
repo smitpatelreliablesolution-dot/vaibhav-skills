@@ -4,12 +4,22 @@ import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import Script from "next/script";
 import "@/app/globals.css";
-import { LOCALES, LOCALE_META, isValidLocale, type Locale } from "@/i18n/config";
+import {
+  LOCALES,
+  getLocaleMeta,
+  isValidLocale,
+  type Locale,
+} from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
-import { COMPANY } from "@/data/company";
+import {
+  getLiveCategories,
+  getLiveCompany,
+  getLiveFinishedProducts,
+  getLiveProducts,
+} from "@/lib/catalog-data";
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd } from "@/lib/seo";
 
 const inter = localFont({
@@ -60,19 +70,24 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const activeLocale: Locale = isValidLocale(locale) ? locale : "en";
+  const company = await getLiveCompany();
+  const extraCodes = company.locales.map((l) => l.code);
+  const activeLocale: Locale = isValidLocale(locale, extraCodes) ? locale : "en";
   const dict = await getLiveDictionary(activeLocale);
 
   return {
-    metadataBase: new URL(COMPANY.contact.siteUrl),
+    metadataBase: new URL(company.siteUrl),
     title: {
       default: dict.home.seoTitle,
       template: "%s",
     },
     description: dict.home.seoDescription,
+    ...(company.gscVerificationToken
+      ? { verification: { google: company.gscVerificationToken } }
+      : {}),
     openGraph: {
       type: "website",
-      siteName: COMPANY.brandName,
+      siteName: company.brandName,
       title: dict.home.seoTitle,
       description: dict.home.seoDescription,
       locale: activeLocale,
@@ -93,16 +108,43 @@ export default async function LocaleRootLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) {
+  const company = await getLiveCompany();
+  const extraCodes = company.locales.map((l) => l.code);
+  if (!isValidLocale(locale, extraCodes)) {
     notFound();
   }
 
-  const meta = LOCALE_META[locale];
-  const dict = await getLiveDictionary(locale);
-  const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  const meta = getLocaleMeta(locale, company.locales);
+  const [dict, categories, finishedProducts, allProducts] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveCategories(locale),
+    getLiveFinishedProducts(locale),
+    getLiveProducts(locale),
+  ]);
 
-  const orgJsonLd = buildOrganizationJsonLd();
-  const localBusinessJsonLd = buildLocalBusinessJsonLd();
+  const gaId = company.gaMeasurementId;
+  const orgJsonLd = buildOrganizationJsonLd(company.raw, company.locales);
+  const localBusinessJsonLd = buildLocalBusinessJsonLd(company.raw);
+
+  const navCategories = categories.map((c) => ({
+    slug: c.slug,
+    name: c.name,
+    productCount: allProducts.filter(
+      (p) => p.canonicalCategory === c.slug || p.crossLinkedCategories.includes(c.slug)
+    ).length,
+  }));
+  const navFinished = finishedProducts.map((f) => ({ slug: f.slug, name: f.name }));
+  const companyInfo = {
+    brandName: company.brandName,
+    establishedYear: company.establishedYear,
+    address: company.address,
+    logoUrl: company.logoUrl,
+    primaryEmail: company.primaryEmail,
+    phoneDisplay: company.mobile,
+    phoneHref: company.phoneHref,
+    whatsappDigits: company.whatsappDigits,
+    cataloguePdfUrl: company.cataloguePdfUrl,
+  };
 
   return (
     <html
@@ -143,14 +185,28 @@ export default async function LocaleRootLayout({
           {dict.common.skipToContent}
         </a>
 
-        <Header locale={locale} dict={dict} />
+        <Header
+          locale={locale}
+          dict={dict}
+          categories={navCategories}
+          finishedProducts={navFinished}
+          dynamicLocales={company.locales}
+          companyInfo={companyInfo}
+        />
         <main id="main-content" className="flex-1">
           {children}
         </main>
-        <Footer locale={locale} dict={dict} />
+        <Footer
+          locale={locale}
+          dict={dict}
+          categories={navCategories}
+          finishedProducts={navFinished}
+          companyInfo={companyInfo}
+        />
         <FloatingWhatsApp
           label={dict.common.enquireWhatsApp}
           defaultMessage={dict.contactDetails.whatsappDefaultMessage}
+          whatsappDigits={company.whatsappDigits}
         />
       </body>
     </html>

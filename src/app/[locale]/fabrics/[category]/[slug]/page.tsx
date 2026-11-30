@@ -3,40 +3,38 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ArrowRight, CheckCircle2, Info, MessageCircle, ShieldCheck } from "lucide-react";
-import {
-  FABRIC_PRODUCTS,
-  getCategoryBySlug,
-  getProductBySlug,
-} from "@/data/catalog";
-import { buildWhatsAppUrl } from "@/data/company";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { FABRIC_PRODUCTS } from "@/data/catalog";
+import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import {
   buildBreadcrumbJsonLd,
   buildLocalizedAlternates,
   buildProductJsonLd,
 } from "@/lib/seo";
-import { TextileSwatchArt } from "@/components/TextileSwatchArt";
+import {
+  buildLiveWhatsAppUrl,
+  getLiveCategories,
+  getLiveCategory,
+  getLiveCompany,
+  getLiveProduct,
+} from "@/lib/catalog-data";
+import { FabricVisual } from "@/components/FabricVisual";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
-import { API_BASE_URL } from "@/lib/api-client";
 
-// Helper to safely fetch JSON — skips relative URLs (server components need absolute)
-async function safeFetchJSON<T = unknown>(url: string): Promise<T | null> {
-  if (!url || url.startsWith("/")) return null;
-  try {
-    const res = await fetch(url, { next: { revalidate: 60 } });
-    if (!res.ok) return null;
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("application/json")) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+export function generateStaticParams() {
+  const params: { locale: string; category: string; slug: string }[] = [];
+  for (const locale of LOCALES) {
+    for (const product of FABRIC_PRODUCTS) {
+      params.push({
+        locale,
+        category: product.canonicalCategory,
+        slug: product.slug,
+      });
+    }
   }
+  return params;
 }
-
-// Dynamic rendering — no static params
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -44,46 +42,27 @@ export async function generateMetadata({
   params: Promise<{ locale: string; category: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
 
-  // Try API
-  const apiData = await safeFetchJSON<{ product: Record<string, unknown> }>(
-    `${API_BASE_URL}/api/v1/products/${slug}`
-  );
-  const apiProd = apiData?.product as Record<string, unknown> | null;
+  const [product, dict] = await Promise.all([
+    getLiveProduct(slug, locale),
+    getLiveDictionary(locale),
+  ]);
+  if (!product) return {};
 
-  // Static fallback
-  const staticProd = getProductBySlug(slug);
-  if (!apiProd && !staticProd) return {};
-
-  const tradeName =
-    (apiProd?.tradeName as string) ??
-    staticProd?.tradeName ??
-    slug;
-
-  const canonicalCategory =
-    (apiProd?.canonicalCategory as string) ??
-    staticProd?.canonicalCategory ??
-    "";
-
-  const apiTranslations =
-    (apiProd?.translations as Record<string, Record<string, string>>) ?? {};
-
-  const description =
-    apiTranslations[locale]?.seoDescription ??
-    apiTranslations["en"]?.seoDescription ??
-    (apiProd?.seoDescription as string) ??
-    staticProd?.seoDescription[locale as Locale] ??
-    "";
-
-  const title = `${tradeName} Fabric Manufacturer | Vaibhav Silks`;
-  const canonicalPath = `/fabrics/${canonicalCategory}/${slug}`;
+  const title = `${product.tradeName} — ${dict.categoryPage.titleSuffix}`;
+  const canonicalPath = `/fabrics/${product.canonicalCategory}/${product.slug}`;
 
   return {
     title,
-    description,
-    alternates: buildLocalizedAlternates(locale, canonicalPath),
-    openGraph: { title, description, type: "website" },
+    description: product.seoDescription,
+    alternates: buildLocalizedAlternates(locale, canonicalPath, company.locales),
+    openGraph: {
+      title,
+      description: product.seoDescription,
+      type: "website",
+    },
   };
 }
 
@@ -105,154 +84,66 @@ async function ProductDetailContent({
   params: Promise<{ locale: string; category: string; slug: string }>;
 }) {
   const { locale, category, slug } = await params;
-  if (!isValidLocale(locale)) notFound();
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  // Fetch product from API
-  const apiProdData = await safeFetchJSON<{ product: Record<string, unknown> }>(
-    `${API_BASE_URL}/api/v1/products/${slug}`
-  );
-  const apiProd = apiProdData?.product as Record<string, unknown> | null;
+  const product = await getLiveProduct(slug, locale);
+  if (!product) notFound();
 
-  // Static fallback
-  const staticProd = getProductBySlug(slug);
-  if (!apiProd && !staticProd) notFound();
-
-  const dict = await getLiveDictionary(locale as Locale);
-
-  // Helpers for localized text
-  const apiTranslations =
-    (apiProd?.translations as Record<string, Record<string, string | string[]>>) ?? {};
-
-  function getLocalizedStr(key: string, staticVal?: string): string {
-    return (
-      (apiTranslations[locale]?.[key] as string | undefined) ??
-      (apiTranslations["en"]?.[key] as string | undefined) ??
-      staticVal ??
-      ""
-    );
-  }
-
-  function getLocalizedArr(key: string, staticVal?: string[]): string[] {
-    const v =
-      (apiTranslations[locale]?.[key] as string[] | undefined) ??
-      (apiTranslations["en"]?.[key] as string[] | undefined) ??
-      staticVal ??
-      [];
-    return Array.isArray(v) ? v : [];
-  }
-
-  const tradeName =
-    (apiProd?.tradeName as string) ?? staticProd?.tradeName ?? slug;
-
-  const canonicalCategory =
-    (apiProd?.canonicalCategory as string) ?? staticProd?.canonicalCategory ?? category;
-
-  // Enforce canonical URL redirect
-  if (category !== canonicalCategory) {
+  if (category !== product.canonicalCategory) {
     permanentRedirect(
-      localizePath(locale, `/fabrics/${canonicalCategory}/${slug}`)
+      localizePath(locale, `/fabrics/${product.canonicalCategory}/${product.slug}`)
     );
   }
 
-  const pattern =
-    ((apiProd?.pattern as string) ?? staticProd?.pattern ?? "chiffon") as Parameters<
-      typeof TextileSwatchArt
-    >[0]["pattern"];
+  const [dict, canonicalCategory, allCategories] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveCategory(product.canonicalCategory, locale),
+    getLiveCategories(locale),
+  ]);
 
-  const shortSummary = getLocalizedStr(
-    "shortSummary",
-    staticProd?.shortSummary[locale as Locale]
-  );
-  const description = getLocalizedStr(
-    "description",
-    staticProd?.description[locale as Locale]
-  );
-  const applications = getLocalizedArr(
-    "applications",
-    staticProd?.applications[locale as Locale]
-  );
-
-  // Specs — from API or static
-  const apiSpecs =
-    (apiProd?.specs as Record<string, Record<string, string>>) ?? undefined;
-
-  function getSpec(specKey: string, staticSpec?: string): string {
-    return (
-      apiSpecs?.[locale]?.[specKey] ??
-      apiSpecs?.["en"]?.[specKey] ??
-      staticProd?.specs[specKey as keyof typeof staticProd.specs]?.[locale as Locale] ??
-      staticProd?.specs[specKey as keyof typeof staticProd.specs]?.["en"] ??
-      staticSpec ??
-      "—"
-    );
-  }
-
-  // Cross-linked categories
-  const crossLinkedCategories: string[] =
-    (apiProd?.crossLinkedCategories as string[]) ??
-    staticProd?.crossLinkedCategories ??
-    [];
-
-  const canonicalPath = `/fabrics/${canonicalCategory}/${slug}`;
+  const canonicalPath = `/fabrics/${product.canonicalCategory}/${product.slug}`;
 
   const whatsappMessage = dict.productPage.whatsappMessageTemplate.replace(
     "{product}",
-    tradeName
+    product.tradeName
   );
-  const whatsappUrl = buildWhatsAppUrl(whatsappMessage);
+  const whatsappUrl = buildLiveWhatsAppUrl(whatsappMessage, company.whatsappDigits);
   const enquiryUrl = localizePath(
     locale,
-    `/contact-us?product=${encodeURIComponent(tradeName)}`
+    `/contact-us?product=${encodeURIComponent(product.tradeName)}`
   );
 
   const specRows: { label: string; value: string }[] = [
-    {
-      label: dict.productPage.specLabels.composition,
-      value: getSpec("composition"),
-    },
-    { label: dict.productPage.specLabels.gsm, value: getSpec("gsm") },
-    { label: dict.productPage.specLabels.width, value: getSpec("width") },
-    { label: dict.productPage.specLabels.weave, value: getSpec("weave") },
-    { label: dict.productPage.specLabels.finish, value: getSpec("finish") },
-    { label: dict.productPage.specLabels.colours, value: getSpec("colours") },
-    { label: dict.productPage.specLabels.packing, value: getSpec("packing") },
-    { label: dict.productPage.specLabels.moq, value: getSpec("moq") },
-    { label: dict.productPage.specLabels.delivery, value: getSpec("delivery") },
+    { label: dict.productPage.specLabels.composition, value: product.specs.composition },
+    { label: dict.productPage.specLabels.gsm, value: product.specs.gsm },
+    { label: dict.productPage.specLabels.width, value: product.specs.width },
+    { label: dict.productPage.specLabels.weave, value: product.specs.weave },
+    { label: dict.productPage.specLabels.finish, value: product.specs.finish },
+    { label: dict.productPage.specLabels.colours, value: product.specs.colours },
+    { label: dict.productPage.specLabels.packing, value: product.specs.packing },
+    { label: dict.productPage.specLabels.moq, value: product.specs.moq },
+    { label: dict.productPage.specLabels.delivery, value: product.specs.delivery },
   ];
 
-  // Fetch category for breadcrumb
-  const apiCatData = await safeFetchJSON<{ category: Record<string, unknown> }>(
-    `${API_BASE_URL}/api/v1/categories/${canonicalCategory}`
-  );
-  const apiCat = apiCatData?.category as Record<string, unknown> | null;
-  const staticCat = getCategoryBySlug(canonicalCategory);
-  const catTranslations =
-    (apiCat?.translations as Record<string, Record<string, string>>) ?? {};
-  const catName =
-    catTranslations[locale]?.name ??
-    catTranslations["en"]?.name ??
-    staticCat?.name[locale as Locale] ??
-    canonicalCategory;
+  const catName = canonicalCategory?.name ?? product.canonicalCategory;
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
     { name: dict.nav.fabrics, url: localizePath(locale, "/fabrics") },
-    {
-      name: catName,
-      url: localizePath(locale, `/fabrics/${canonicalCategory}`),
-    },
-    { name: tradeName, url: localizePath(locale, canonicalPath) },
+    { name: catName, url: localizePath(locale, `/fabrics/${product.canonicalCategory}`) },
+    { name: product.tradeName, url: localizePath(locale, canonicalPath) },
   ]);
 
   const productJsonLd = buildProductJsonLd({
-    name: tradeName,
-    description: getLocalizedStr(
-      "seoDescription",
-      staticProd?.seoDescription[locale as Locale]
-    ),
+    name: product.tradeName,
+    description: product.seoDescription,
     url: localizePath(locale, canonicalPath),
     category: catName,
-    material: getSpec("composition"),
+    material: product.specs.composition,
+    image: product.images.main,
+    brandName: company.brandName,
+    siteUrl: company.siteUrl,
   });
 
   return (
@@ -283,13 +174,13 @@ async function ProductDetailContent({
             </Link>
             <span>/</span>
             <Link
-              href={localizePath(locale, `/fabrics/${canonicalCategory}`)}
+              href={localizePath(locale, `/fabrics/${product.canonicalCategory}`)}
               className="hover:text-[#0071BC]"
             >
               {catName}
             </Link>
             <span>/</span>
-            <span className="font-semibold text-[#0A2540]">{tradeName}</span>
+            <span className="font-semibold text-[#0A2540]">{product.tradeName}</span>
           </nav>
         </div>
       </div>
@@ -301,26 +192,35 @@ async function ProductDetailContent({
             {/* 3-View Fabric Showcase */}
             <div className="space-y-4 lg:col-span-6">
               <div>
-                <TextileSwatchArt
-                  pattern={pattern}
-                  label={`${tradeName} - ${dict.productPage.galleryCaptions.main}`}
+                <FabricVisual
+                  imageUrl={product.images.main}
+                  pattern={product.pattern}
+                  label={`${product.tradeName} - ${dict.productPage.galleryCaptions.main}`}
                   badgeText={`${dict.productPage.galleryCaptions.main} • ${dict.common.awaitingPhotoLabel}`}
+                  logoUrl={company.logoUrl}
+                  brandName={company.brandName}
                   aspectClass="aspect-[4/3]"
                   className="rounded-2xl shadow-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <TextileSwatchArt
-                  pattern={pattern}
-                  label={`${tradeName} - ${dict.productPage.galleryCaptions.texture}`}
+                <FabricVisual
+                  imageUrl={product.images.texture}
+                  pattern={product.pattern}
+                  label={`${product.tradeName} - ${dict.productPage.galleryCaptions.texture}`}
                   badgeText={dict.productPage.galleryCaptions.texture}
+                  logoUrl={company.logoUrl}
+                  brandName={company.brandName}
                   aspectClass="aspect-[4/3]"
                   className="rounded-xl"
                 />
-                <TextileSwatchArt
-                  pattern={pattern}
-                  label={`${tradeName} - ${dict.productPage.galleryCaptions.drape}`}
+                <FabricVisual
+                  imageUrl={product.images.drape}
+                  pattern={product.pattern}
+                  label={`${product.tradeName} - ${dict.productPage.galleryCaptions.drape}`}
                   badgeText={dict.productPage.galleryCaptions.drape}
+                  logoUrl={company.logoUrl}
+                  brandName={company.brandName}
                   aspectClass="aspect-[4/3]"
                   className="rounded-xl"
                 />
@@ -335,35 +235,34 @@ async function ProductDetailContent({
               </div>
 
               <h1 className="mt-4 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
-                {tradeName}
+                {product.tradeName}
               </h1>
 
               <p className="mt-2 text-base font-medium text-slate-600">
-                {shortSummary}
+                {product.shortSummary}
               </p>
 
               <p className="mt-5 text-sm leading-relaxed text-slate-700 sm:text-base">
-                {description}
+                {product.description}
               </p>
 
               {/* Cross-linked Categories */}
-              {crossLinkedCategories.length > 0 ? (
+              {product.crossLinkedCategories.length > 0 ? (
                 <div className="mt-6">
                   <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                     {dict.productPage.crossCategoriesHeading}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {crossLinkedCategories.map((catSlugItem) => {
-                      const linkedCat = getCategoryBySlug(catSlugItem);
-                      const linkedName =
-                        linkedCat?.name[locale as Locale] ?? catSlugItem;
+                    {product.crossLinkedCategories.map((catSlugItem) => {
+                      const linkedCat = allCategories.find((c) => c.slug === catSlugItem);
+                      if (!linkedCat) return null;
                       return (
                         <Link
-                          key={catSlugItem}
-                          href={localizePath(locale, `/fabrics/${catSlugItem}`)}
+                          key={linkedCat.slug}
+                          href={localizePath(locale, `/fabrics/${linkedCat.slug}`)}
                           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0A2540] hover:border-[#0071BC] hover:text-[#0071BC]"
                         >
-                          {linkedName}
+                          {linkedCat.name}
                         </Link>
                       );
                     })}
@@ -372,13 +271,13 @@ async function ProductDetailContent({
               ) : null}
 
               {/* Applications */}
-              {applications.length > 0 ? (
+              {product.applications.length > 0 ? (
                 <div className="mt-6">
                   <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                     {dict.productPage.applicationsHeading}
                   </p>
                   <ul className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {applications.map((app) => (
+                    {product.applications.map((app) => (
                       <li
                         key={app}
                         className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-xs font-medium text-slate-700"
@@ -396,7 +295,7 @@ async function ProductDetailContent({
                 <AnalyticsActionLink
                   href={enquiryUrl}
                   eventName="product_enquiry"
-                  eventParams={{ product: slug }}
+                  eventParams={{ product: product.slug }}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C]"
                 >
                   <span>{dict.productPage.bulkEnquiryCta}</span>
@@ -408,7 +307,7 @@ async function ProductDetailContent({
                   target="_blank"
                   rel="noopener noreferrer"
                   eventName="whatsapp_click"
-                  eventParams={{ product: slug }}
+                  eventParams={{ product: product.slug }}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-50 px-6 py-3.5 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
                 >
                   <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />

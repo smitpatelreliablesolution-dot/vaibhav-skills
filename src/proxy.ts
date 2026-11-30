@@ -2,53 +2,98 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { DEFAULT_LOCALE, NON_DEFAULT_LOCALES } from "./i18n/config";
 
-const BACKEND_API_URL = process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || "";
+const BACKEND_API_URL = (
+  process.env.BACKEND_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  ""
+).replace(/\/+$/, "");
 
-// Cache redirect rules in-memory for 60s to avoid hitting backend on every request
 let cachedRules: RedirectRule[] | null = null;
-let cacheExpiry = 0;
+let rulesExpiry = 0;
+
+let cachedExtraLocales: string[] | null = null;
+let localesExpiry = 0;
 
 interface RedirectRule {
   sourcePath: string;
-  targetPath: string;
+  targetPath: string | null;
   statusCode: number;
-  ruleType: "REDIRECT_301" | "REDIRECT_302" | "REWRITE" | "GONE_SPAM";
+  ruleType: "REDIRECT" | "REDIRECT_301" | "REDIRECT_302" | "REWRITE" | "GONE_SPAM";
 }
 
 async function getRedirectRules(): Promise<RedirectRule[]> {
   const now = Date.now();
-  if (cachedRules && now < cacheExpiry) return cachedRules;
+  if (cachedRules && now < rulesExpiry) return cachedRules;
   if (!BACKEND_API_URL || BACKEND_API_URL.startsWith("/")) return [];
   try {
     const res = await fetch(`${BACKEND_API_URL}/api/v1/redirects`, {
-      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(1500),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return cachedRules ?? [];
     const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("application/json")) return [];
+    if (!contentType.includes("application/json")) return cachedRules ?? [];
     const data = (await res.json()) as { rules?: RedirectRule[] };
     cachedRules = data.rules ?? [];
-    cacheExpiry = now + 60_000;
+    rulesExpiry = now + 5_000;
     return cachedRules;
   } catch {
-    return [];
+    return cachedRules ?? [];
+  }
+}
+
+async function getActiveNonDefaultLocales(): Promise<string[]> {
+  const now = Date.now();
+  if (cachedExtraLocales && now < localesExpiry) return cachedExtraLocales;
+  if (!BACKEND_API_URL || BACKEND_API_URL.startsWith("/")) {
+    return [...NON_DEFAULT_LOCALES];
+  }
+  try {
+    const res = await fetch(`${BACKEND_API_URL}/api/v1/locales`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!res.ok) return cachedExtraLocales ?? [...NON_DEFAULT_LOCALES];
+    const data = (await res.json()) as { locales?: { code: string }[] };
+    const codes = (data.locales ?? [])
+      .map((l) => l.code.toLowerCase())
+      .filter((c) => c !== DEFAULT_LOCALE);
+    cachedExtraLocales = Array.from(new Set(codes));
+    localesExpiry = now + 1_000;
+    return cachedExtraLocales;
+  } catch {
+    return cachedExtraLocales ?? [...NON_DEFAULT_LOCALES];
   }
 }
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // ── 1. Backend redirect rules (301/302/rewrite/410) ──────────────────────
+  // Never rewrite /admin portal routes
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return NextResponse.next();
+  }
+
+  // ── 1. Backend redirect & spam 410 rules ─────────────────────────────────
   try {
     const rules = await getRedirectRules();
     for (const rule of rules) {
-      if (pathname === rule.sourcePath || pathname.startsWith(rule.sourcePath + "/")) {
-        const target = request.nextUrl.clone();
-        target.pathname = rule.targetPath;
+      const exactMatch = pathname === rule.sourcePath;
+      const prefixMatch =
+        rule.sourcePath !== "/" &&
+        rule.sourcePath !== `/${DEFAULT_LOCALE}` &&
+        pathname.startsWith(`${rule.sourcePath}/`);
 
+      if (exactMatch || prefixMatch) {
         if (rule.ruleType === "GONE_SPAM" || rule.statusCode === 410) {
           return new NextResponse(null, { status: 410 });
         }
+        if (rule.statusCode === 404 || !rule.targetPath) {
+          return new NextResponse(null, { status: 404 });
+        }
+
+        const target = request.nextUrl.clone();
+        target.pathname = rule.targetPath;
+
         if (rule.ruleType === "REWRITE") {
           return NextResponse.rewrite(target);
         }
@@ -60,7 +105,6 @@ export async function proxy(request: NextRequest) {
   }
 
   // ── 2. Locale routing ────────────────────────────────────────────────────
-
   // Canonicalize explicit /en prefix back to root paths (e.g. /en/about-us -> /about-us)
   if (pathname === `/${DEFAULT_LOCALE}` || pathname.startsWith(`/${DEFAULT_LOCALE}/`)) {
     const stripped = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
@@ -69,8 +113,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
 
-  // Non-default locales (/fr, /ar, /es, etc.) pass straight to app/[locale]
-  const hasNonDefaultLocale = NON_DEFAULT_LOCALES.some(
+  // Non-default locales (/fr, /ar, /es, and any dynamic locale like /pt) pass straight to app/[locale]
+  const activeNonDefault = await getActiveNonDefaultLocales();
+  const hasNonDefaultLocale = activeNonDefault.some(
     (loc) => pathname === `/${loc}` || pathname.startsWith(`/${loc}/`)
   );
   if (hasNonDefaultLocale) {
@@ -85,6 +130,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|brand|favicon\\.ico|icon\\.svg|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|webp|avif|pdf|ico)$).*)",
+    "/((?!api|_next/static|_next/image|brand|uploads|favicon\\.ico|icon\\.svg|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|webp|avif|pdf|ico)$).*)",
   ],
 };

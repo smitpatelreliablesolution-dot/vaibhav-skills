@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Info, Layers } from "lucide-react";
-import { FINISHED_PRODUCTS } from "@/data/catalog";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { getLiveCompany, getLiveFinishedProducts } from "@/lib/catalog-data";
+import { FabricVisual } from "@/components/FabricVisual";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export async function generateMetadata({
@@ -15,13 +16,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
     title: dict.finishedPage.seoTitle,
     description: dict.finishedPage.seoDescription,
-    alternates: buildLocalizedAlternates(locale, "/finished-textile-products"),
+    alternates: buildLocalizedAlternates(locale, "/finished-textile-products", company.locales),
   };
 }
 
@@ -43,8 +45,13 @@ async function FinishedProductsIndexContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+
+  const [dict, finishedProducts] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveFinishedProducts(locale),
+  ]);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -85,12 +92,30 @@ async function FinishedProductsIndexContent({
           </div>
         </div>
 
+        {finishedProducts.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-600">
+            {dict.common.emptyCatalogLabel}
+          </div>
+        ) : (
         <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {FINISHED_PRODUCTS.map((item) => (
+          {finishedProducts.map((item) => (
             <div
               key={item.slug}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs transition-shadow hover:shadow-md"
+              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition-shadow hover:shadow-md"
             >
+              <Link href={localizePath(locale, `/finished-textile-products/${item.slug}`)}>
+                <FabricVisual
+                  imageUrl={item.imageUrl}
+                  pattern="specialty"
+                  label={item.name}
+                  badgeText={dict.common.awaitingPhotoLabel}
+                  logoUrl={company.logoUrl}
+                  brandName={company.brandName}
+                  aspectClass="aspect-[16/9]"
+                  className="border-x-0 border-t-0"
+                />
+              </Link>
+              <div className="flex flex-1 flex-col justify-between p-6">
               <div>
                 <div className="flex items-center justify-between">
                   <Layers className="h-6 w-6 text-[#0071BC]" aria-hidden="true" />
@@ -99,7 +124,7 @@ async function FinishedProductsIndexContent({
                       href={localizePath(locale, "/fabrics/uniform-fabrics")}
                       className="rounded-full bg-[#0A2540]/5 px-3 py-1 text-[11px] font-semibold text-[#0A2540] hover:bg-[#0071BC] hover:text-white"
                     >
-                      Uniform Fabrics Hub
+                      {dict.nav.fabrics}
                     </Link>
                   ) : null}
                 </div>
@@ -108,21 +133,19 @@ async function FinishedProductsIndexContent({
                     href={localizePath(locale, `/finished-textile-products/${item.slug}`)}
                     className="hover:text-[#0071BC]"
                   >
-                    {item.name[locale]}
+                    {item.name}
                   </Link>
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  {item.description[locale]}
-                </p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>
 
                 <dl className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
                   <div>
                     <dt className="font-bold text-[#0A2540]">{dict.finishedPage.fabricChoicesLabel}</dt>
-                    <dd className="text-slate-600">{item.fabricChoices[locale]}</dd>
+                    <dd className="text-slate-600">{item.fabricChoices}</dd>
                   </div>
                   <div>
                     <dt className="font-bold text-[#0A2540]">{dict.finishedPage.dimensionsLabel}</dt>
-                    <dd className="text-slate-600">{item.dimensions[locale]}</dd>
+                    <dd className="text-slate-600">{item.dimensions}</dd>
                   </div>
                 </dl>
               </div>
@@ -138,16 +161,18 @@ async function FinishedProductsIndexContent({
                 <Link
                   href={localizePath(
                     locale,
-                    `/contact-us?product=${encodeURIComponent(item.name.en)}`
+                    `/contact-us?product=${encodeURIComponent(item.englishName || item.name)}`
                   )}
                   className="text-xs font-semibold text-[#F5821F] hover:underline"
                 >
                   {dict.nav.requestQuote}
                 </Link>
               </div>
+              </div>
             </div>
           ))}
         </div>
+        )}
       </div>
     </div>
   );

@@ -14,13 +14,25 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
 
-    // Reject bot honeypot fills silently
+    // Reject bot honeypot fills or impossible sub-second automated posts silently
     const honeypot = String(formData.get("website_url") || "").trim();
-    if (honeypot) {
+    const rawElapsed = formData.get("formElapsedMs");
+    const elapsedMs = rawElapsed !== null ? Number(rawElapsed) : NaN;
+    if (honeypot || (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 1200)) {
       return NextResponse.json({
         success: true,
         referenceId: "VS-FILTERED",
       });
+    }
+
+    const additionalRequirements = String(formData.get("additionalRequirements") || "");
+    const colourDesign = String(formData.get("colourDesign") || "");
+    const linkMatches = (`${additionalRequirements} ${colourDesign}`).match(/https?:\/\//gi);
+    if (linkMatches && linkMatches.length > 3) {
+      return NextResponse.json(
+        { success: false, error: "Too many external links in enquiry message." },
+        { status: 400 }
+      );
     }
 
     const companyName = String(formData.get("companyName") || "").trim();

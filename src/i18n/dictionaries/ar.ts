@@ -3,7 +3,7 @@ import type { Dictionary } from "../types";
 export const ar: Dictionary = {
   common: {
     brandFull: "فايبهاف سيلكس (Vaibhav Silks)",
-    establishedBadge: "تأسست عام ١٩٩٠ • سورات، الهند",
+    establishedBadge: "تأسست عام {year} • سورات، الهند",
     suratLocation: "سورات، غوجارات، الهند",
     b2bBulkNotice: "توريد بالجملة وتصدير حاويات كاملة للشركات (B2B)",
     exploreFabrics: "استكشف الأقمشة",
@@ -13,10 +13,11 @@ export const ar: Dictionary = {
     enquireForProduct: "اطلب عرض سعر لهذا الصنف",
     viewCategory: "تصفح الفئة",
     viewSpecifications: "عرض المواصفات الفنية",
-    allCategories: "عرض جميع فئات الأقمشة (١٣ فئة)",
+    allCategories: "عرض جميع فئات الأقمشة ({count} فئة)",
     backToFabrics: "جميع فئات الأقمشة",
     breadcrumbHome: "الرئيسية",
     awaitingPhotoLabel: "الصور الأصلية للقماش قيد الاعتماد من الإدارة",
+    emptyCatalogLabel: "لا توجد عناصر متاحة حالياً في هذا القسم.",
     pendingSpecNotice: "تُعتمد حسب جدول المواصفات الرئيسي / مواصفة المشتري",
     catalogueDownloadLabel: "طلب الكتالوج المعتمد بصيغة PDF",
     languageLabel: "اللغة",
@@ -34,8 +35,8 @@ export const ar: Dictionary = {
     export: "التصدير",
     contact: "اتصل بنا",
     requestQuote: "طلب عرض سعر",
-    viewAllFabrics: "جميع فئات الأقمشة (١٣)",
-    viewAllFinished: "المنتجات الجاهزة (٧)",
+    viewAllFabrics: "جميع فئات الأقمشة ({count})",
+    viewAllFinished: "المنتجات الجاهزة ({count})",
     viewAllApplications: "الاستخدامات والأسواق الإقليمية",
   },
   home: {
@@ -47,9 +48,9 @@ export const ar: Dictionary = {
     heroSubtitle: "أقمشة منسوجة من البوليستر والفيسكوز والنايلون والمخلوطة",
     heroMetrics: {
       estLabel: "سنة التأسيس",
-      estValue: "منذ ١٩٩٠",
+      estValue: "منذ {year}",
       categoriesLabel: "كتالوج المنسوجات",
-      categoriesValue: "١٣ فئة أقمشة",
+      categoriesValue: "{count} فئة أقمشة",
       exportLabel: "شحن الحاويات",
       exportValue: "حاويات ٢٠ و٤٠ قدم",
       facilityLabel: "مقر سورات",
@@ -60,11 +61,11 @@ export const ar: Dictionary = {
     aboutBody:
       "تأسست شركة Vaibhav Silks عام ١٩٩٠ في سورات بالهند كشركة مصنعة ومصدرة للأقمشة المنسوجة. نتخصص في أقمشة البوليستر والفيسكوز (الرايون) والنايلون والأقمشة المخلوطة، ونقدم خامات مصبوغة ومطبوعة رقمياً ومزخرفة ومخصصة للملابس والتطريز والطباعة والأزياء التقليدية والمحتشمة والزي الموحد وملابس النوم. نخدم مستوردي الأقمشة وتجار الجملة والمصانع محلياً ودولياً.",
     fabricsEyebrow: "تشكيلة الأقمشة",
-    fabricsHeading: "١٣ فئة رئيسية من الأقمشة المنسوجة",
+    fabricsHeading: "{count} فئة رئيسية من الأقمشة المنسوجة",
     fabricsSubheading:
       "مصنفة حسب نوع النسيج والتركيبة والاستخدام التجاري لتلبية احتياجات المستوردين وتجار الجملة.",
     finishedEyebrow: "المنتجات النسيجية الجاهزة",
-    finishedHeading: "٧ خطوط منتجات جاهزة للتوريد بالجملة",
+    finishedHeading: "{count} خطوط منتجات جاهزة للتوريد بالجملة",
     finishedSubheading:
       "أوشحة وحجاب وشيلات وشالات ودوباتا وساري ودوباتا الزي الموحد حسب المواصفات وكميات الجملة.",
     applicationsEyebrow: "التطبيقات والقطاعات",
@@ -210,6 +211,15 @@ export const ar: Dictionary = {
     referenceIdLabel: "الرقم المرجعي للطلب:",
     resetButton: "إرسال طلب آخر",
     errorGeneric: "يرجى التحقق من جميع الحقول الإلزامية والمحاولة مرة أخرى.",
+    validation: {
+      requiredMin2: "يرجى إدخال حرفين على الأقل.",
+      required: "هذا الحقل مطلوب.",
+      emailRequired: "البريد الإلكتروني مطلوب.",
+      emailInvalid: "يرجى إدخال بريد إلكتروني صحيح.",
+      consentRequired: "يرجى الموافقة على إشعار الخصوصية قبل الإرسال.",
+      fileInvalid: "الصيغ المسموحة: JPG أو PNG أو WEBP أو PDF (الحد الأقصى 5 ميجابايت).",
+      fixErrorsBanner: "يرجى مراجعة وتصحيح الحقول المحددة أعلاه.",
+    },
   },
   contactDetails: {
     officeCardTitle: "المقر الرئيسي ومركز الفحص في سورات",
@@ -290,5 +300,15 @@ export const ar: Dictionary = {
     contactColTitle: "المكتب الرئيسي والتواصل",
     approvalPreviewNotice:
       "معاينة التصميم والمواصفات (B2B) — الحقول بانتظار اعتماد ملف المالك موضحة بشفافية.",
+  },
+  privacyPage: {
+    seoTitle: "إشعار الخصوصية",
+    seoDescription: "سياسة خصوصية بيانات الاستفسارات التجارية B2B.",
+    h1: "إشعار الخصوصية",
+    paragraph1:
+      "تقوم {brandName} ({address}) بجمع بيانات التواصل التجاري ومواصفات الأقمشة والمرفقات المرسلة عبر نماذج الاستفسار للرد على طلبات عروض الأسعار بالجملة والتصدير فقط.",
+    paragraph2:
+      "يتم حفظ سجلات الاستفسارات بأمان وإحالتها إلى مكاتبنا الرسمية ({primaryEmail} و {additionalEmail})، ولا يتم إرسال أي بيانات شخصية إلى تحليلات غوغل أو مشاركتها مع أطراف غير مصرح لها.",
+    paragraph3Prefix: "لتحديث بيانات استفسارك التجاري أو طلب حذفها، يرجى التواصل على",
   },
 };

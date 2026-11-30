@@ -2,16 +2,21 @@
 
 import React from "react";
 import { MessageCircle } from "lucide-react";
-import { buildWhatsAppUrl } from "@/data/company";
+import { COMPANY } from "@/data/company";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 
 interface FloatingWhatsAppProps {
   label: string;
   defaultMessage: string;
+  whatsappDigits?: string;
 }
 
-export function FloatingWhatsApp({ label, defaultMessage }: FloatingWhatsAppProps) {
-  const url = buildWhatsAppUrl(defaultMessage);
+export function FloatingWhatsApp({
+  label,
+  defaultMessage,
+  whatsappDigits = COMPANY.contact.whatsappNumber,
+}: FloatingWhatsAppProps) {
+  const url = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(defaultMessage)}`;
 
   return (
     <a

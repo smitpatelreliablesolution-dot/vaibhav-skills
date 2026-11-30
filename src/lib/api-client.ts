@@ -1,53 +1,73 @@
 /**
- * Decoupled API client connecting Next.js Frontend (vaibhav-skills-web)
- * to the separate Backend API repository (vaibhav-silks-api).
+ * Client-safe API helpers connecting Next.js Frontend (vaibhav-skills-web)
+ * to the separate Backend API repository (vaibhav-backend).
  */
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
-// ─── Safe JSON fetch (returns null on error/non-JSON) ─────────────────────────
+export function getServerApiBaseUrl(): string {
+  return (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || "").replace(
+    /\/+$/,
+    ""
+  );
+}
+
+export function resolveMediaUrl(urlPath?: string | null): string | null {
+  if (!urlPath || !urlPath.trim()) return null;
+  const trimmed = urlPath.trim();
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed;
+  if (trimmed.startsWith("/uploads/")) return trimmed;
+  const base = API_BASE_URL || getServerApiBaseUrl();
+  if (!base) return trimmed;
+  return `${base}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+}
+
+export function isSvgUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const clean = url.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
+  return clean.endsWith(".svg") || clean.startsWith("data:image/svg+xml");
+}
+
+export interface ApiLocale {
+  code: string;
+  name: string;
+  nativeName: string;
+  dir: "ltr" | "rtl";
+  hreflang: string;
+  isDefault?: boolean;
+  isActive?: boolean;
+}
+
+export interface ApiCompanyProfile {
+  brandName?: string;
+  establishedYear?: number;
+  address?: string;
+  mobile?: string;
+  whatsapp?: string;
+  primaryEmail?: string;
+  additionalEnquiryEmail?: string;
+  confirmationSenderEmail?: string;
+  website?: string;
+  logoUrl?: string | null;
+  heroBannerUrl?: string | null;
+  approvedCataloguePdfUrl?: string | null;
+  gaMeasurementId?: string;
+  gscVerificationToken?: string;
+}
+
 export async function safeFetchJSON<T = unknown>(url: string): Promise<T | null> {
+  if (!url || url.startsWith("/")) return null;
   try {
-    const res = await fetch(url, { next: { revalidate: 60 } }); // cache 60s
+    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
     if (!res.ok) return null;
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) return null;
     return (await res.json()) as T;
   } catch {
     return null;
   }
 }
 
-// ─── API helpers ──────────────────────────────────────────────────────────────
-export async function fetchHomeData() {
-  return safeFetchJSON<Record<string, unknown>>(`${API_BASE_URL}/api/v1/home`);
-}
-
-export async function fetchCompany() {
-  const data = await safeFetchJSON<{ company: Record<string, unknown> }>(`${API_BASE_URL}/api/v1/company`);
-  return data?.company ?? null;
-}
-
-export async function fetchCategories() {
-  const data = await safeFetchJSON<{ categories: unknown[] }>(`${API_BASE_URL}/api/v1/categories`);
-  return data?.categories ?? [];
-}
-
-export async function fetchCategoryBySlug(slug: string) {
-  const data = await safeFetchJSON<{ category: unknown }>(`${API_BASE_URL}/api/v1/categories/${slug}`);
-  return data?.category ?? null;
-}
-
-export async function fetchProducts(category?: string) {
-  const qs = category ? `?category=${encodeURIComponent(category)}` : "";
-  const data = await safeFetchJSON<{ products: unknown[] }>(`${API_BASE_URL}/api/v1/products${qs}`);
-  return data?.products ?? [];
-}
-
-export async function fetchProductBySlug(slug: string) {
-  const data = await safeFetchJSON<{ product: unknown }>(`${API_BASE_URL}/api/v1/products/${slug}`);
-  return data?.product ?? null;
-}
-
-// ─── Enquiry ──────────────────────────────────────────────────────────────────
 export interface EnquirySubmissionPayload {
   locale: string;
   companyName: string;

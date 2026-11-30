@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Award, Building2, ShieldCheck } from "lucide-react";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
+import { formatEstablishedYear } from "@/i18n/format";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
-import { COMPANY } from "@/data/company";
+import { getLiveCompany } from "@/lib/catalog-data";
+import { EmailLink } from "@/components/EmailLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export async function generateMetadata({
@@ -15,13 +17,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
     title: dict.aboutPage.seoTitle,
     description: dict.aboutPage.seoDescription,
-    alternates: buildLocalizedAlternates(locale, "/about-us"),
+    alternates: buildLocalizedAlternates(locale, "/about-us", company.locales),
   };
 }
 
@@ -43,8 +46,9 @@ async function AboutUsContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+  const dict = await getLiveDictionary(locale);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -70,7 +74,7 @@ async function AboutUsContent({
         </nav>
 
         <p className="text-xs font-bold tracking-widest text-[#0071BC] uppercase">
-          {dict.common.establishedBadge}
+          {formatEstablishedYear(dict.common.establishedBadge, company.establishedYear, locale)}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
           {dict.aboutPage.h1}
@@ -104,9 +108,7 @@ async function AboutUsContent({
             <p className="mt-3 text-sm leading-relaxed text-slate-600">
               {dict.aboutPage.operationsBody}
             </p>
-            <p className="mt-3 text-xs font-medium text-slate-500">
-              {COMPANY.address.full}
-            </p>
+            <p className="mt-3 text-xs font-medium text-slate-500">{company.address}</p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -120,17 +122,22 @@ async function AboutUsContent({
           </div>
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#0A2540] p-6 text-white sm:p-8">
-          <div className="flex items-center gap-3">
-            <Building2 className="h-6 w-6 text-[#F5821F]" aria-hidden="true" />
+        <div className="mt-10 flex flex-col items-center justify-between gap-4 rounded-2xl bg-[#0A2540] p-6 text-center text-white sm:flex-row sm:p-8 sm:text-start">
+          <div className="flex flex-col items-center gap-2.5 sm:flex-row sm:gap-3">
+            <Building2 className="h-6 w-6 shrink-0 text-[#F5821F]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold">{dict.home.enquiryHeading}</p>
-              <p className="text-xs text-slate-300">{COMPANY.contact.primaryEmail}</p>
+              <EmailLink
+                email={company.primaryEmail}
+                locale={locale}
+                analyticsLocation="about_banner"
+                className="mt-0.5 inline-block text-xs text-slate-300 underline-offset-2 transition-colors hover:text-white hover:underline"
+              />
             </div>
           </div>
           <Link
             href={localizePath(locale, "/contact-us")}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#F5821F] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#D96B0C]"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#F5821F] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#D96B0C] sm:w-auto"
           >
             <span>{dict.common.sendBulkEnquiry}</span>
             <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />

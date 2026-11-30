@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Globe2, Layers } from "lucide-react";
-import { APPLICATION_HUBS } from "@/data/catalog";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { getLiveApplications, getLiveCompany } from "@/lib/catalog-data";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export async function generateMetadata({
@@ -15,13 +15,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
     title: dict.applicationsPage.seoTitle,
     description: dict.applicationsPage.seoDescription,
-    alternates: buildLocalizedAlternates(locale, "/applications"),
+    alternates: buildLocalizedAlternates(locale, "/applications", company.locales),
   };
 }
 
@@ -43,11 +44,16 @@ async function ApplicationsIndexContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  const regional = APPLICATION_HUBS.filter((a) => a.isRegional);
-  const industry = APPLICATION_HUBS.filter((a) => !a.isRegional);
+  const [dict, applications] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveApplications(locale),
+  ]);
+
+  const regional = applications.filter((a) => a.isRegional);
+  const industry = applications.filter((a) => !a.isRegional);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -81,7 +87,7 @@ async function ApplicationsIndexContent({
           </p>
         </div>
 
-        {/* 5 Regional Hubs (PDF A6) */}
+        {/* Regional Hubs */}
         <div className="mt-12">
           <div className="flex items-center gap-2 text-[#0071BC]">
             <Globe2 className="h-5 w-5" aria-hidden="true" />
@@ -90,6 +96,11 @@ async function ApplicationsIndexContent({
             </h2>
           </div>
 
+          {regional.length === 0 ? (
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-8 text-center text-sm font-medium text-slate-600">
+              {dict.common.emptyCatalogLabel}
+            </div>
+          ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {regional.map((hub) => (
               <Link
@@ -98,15 +109,15 @@ async function ApplicationsIndexContent({
                 className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 transition-all hover:border-[#0071BC] hover:bg-white hover:shadow-md"
               >
                 <div>
-                  <p className="text-[11px] font-bold tracking-wider text-[#0071BC] uppercase">
-                    {hub.countriesOrFocus?.[locale]}
-                  </p>
+                  {hub.countriesOrFocus ? (
+                    <p className="text-[11px] font-bold tracking-wider text-[#0071BC] uppercase">
+                      {hub.countriesOrFocus}
+                    </p>
+                  ) : null}
                   <h3 className="mt-2 text-lg font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                    {hub.title[locale]}
+                    {hub.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {hub.summary[locale]}
-                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{hub.summary}</p>
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
                   {dict.common.viewCategory}
@@ -115,9 +126,10 @@ async function ApplicationsIndexContent({
               </Link>
             ))}
           </div>
+          )}
         </div>
 
-        {/* 9 Industry Application Hubs (PDF A5) */}
+        {/* Industry Application Hubs */}
         <div className="mt-14">
           <div className="flex items-center gap-2 text-[#F5821F]">
             <Layers className="h-5 w-5" aria-hidden="true" />
@@ -126,6 +138,11 @@ async function ApplicationsIndexContent({
             </h2>
           </div>
 
+          {industry.length === 0 ? (
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-8 text-center text-sm font-medium text-slate-600">
+              {dict.common.emptyCatalogLabel}
+            </div>
+          ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {industry.map((hub) => (
               <Link
@@ -135,11 +152,9 @@ async function ApplicationsIndexContent({
               >
                 <div>
                   <h3 className="text-lg font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                    {hub.title[locale]}
+                    {hub.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {hub.summary[locale]}
-                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{hub.summary}</p>
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
                   {dict.common.viewCategory}
@@ -148,6 +163,7 @@ async function ApplicationsIndexContent({
               </Link>
             ))}
           </div>
+          )}
         </div>
       </div>
     </div>

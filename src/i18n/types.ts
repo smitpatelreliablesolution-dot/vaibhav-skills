@@ -15,6 +15,7 @@ export interface Dictionary {
     backToFabrics: string;
     breadcrumbHome: string;
     awaitingPhotoLabel: string;
+    emptyCatalogLabel: string;
     pendingSpecNotice: string;
     catalogueDownloadLabel: string;
     languageLabel: string;
@@ -172,6 +173,15 @@ export interface Dictionary {
     referenceIdLabel: string;
     resetButton: string;
     errorGeneric: string;
+    validation: {
+      requiredMin2: string;
+      required: string;
+      emailRequired: string;
+      emailInvalid: string;
+      consentRequired: string;
+      fileInvalid: string;
+      fixErrorsBanner: string;
+    };
   };
   contactDetails: {
     officeCardTitle: string;
@@ -232,5 +242,13 @@ export interface Dictionary {
     solutionsColTitle: string;
     contactColTitle: string;
     approvalPreviewNotice: string;
+  };
+  privacyPage: {
+    seoTitle: string;
+    seoDescription: string;
+    h1: string;
+    paragraph1: string;
+    paragraph2: string;
+    paragraph3Prefix: string;
   };
 }

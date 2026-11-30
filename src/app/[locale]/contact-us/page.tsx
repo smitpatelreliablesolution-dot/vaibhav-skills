@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
-import { COMPANY, buildWhatsAppUrl } from "@/data/company";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { buildLiveWhatsAppUrl, getLiveCompany } from "@/lib/catalog-data";
 import { EnquiryForm } from "@/components/EnquiryForm";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
+import { EmailLink } from "@/components/EmailLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export async function generateMetadata({
@@ -17,13 +18,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) return {};
   const dict = await getLiveDictionary(locale);
 
   return {
     title: dict.enquiryForm.pageSeoTitle,
     description: dict.enquiryForm.pageSeoDescription,
-    alternates: buildLocalizedAlternates(locale, "/contact-us"),
+    alternates: buildLocalizedAlternates(locale, "/contact-us", company.locales),
   };
 }
 
@@ -45,9 +47,13 @@ async function ContactContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
-  const whatsappUrl = buildWhatsAppUrl(dict.contactDetails.whatsappDefaultMessage);
+  const company = await getLiveCompany();
+  if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
+  const dict = await getLiveDictionary(locale);
+  const whatsappUrl = buildLiveWhatsAppUrl(
+    dict.contactDetails.whatsappDefaultMessage,
+    company.whatsappDigits
+  );
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: dict.common.breadcrumbHome, url: localizePath(locale, "/") },
@@ -102,14 +108,8 @@ async function ContactContent({
               <div className="mt-4 flex items-start gap-3 text-sm text-slate-700">
                 <MapPin className="mt-1 h-5 w-5 shrink-0 text-[#F5821F]" aria-hidden="true" />
                 <address className="not-italic leading-relaxed">
-                  <strong className="block text-[#0A2540]">{COMPANY.brandName}</strong>
-                  {COMPANY.address.line1}
-                  <br />
-                  {COMPANY.address.line2}
-                  <br />
-                  {COMPANY.address.cityPostal}
-                  <br />
-                  {COMPANY.address.country}
+                  <strong className="block text-[#0A2540]">{company.brandName}</strong>
+                  <span className="whitespace-pre-line">{company.address}</span>
                 </address>
               </div>
               <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
@@ -125,24 +125,24 @@ async function ContactContent({
 
               <div className="mt-4 space-y-3 text-sm">
                 <AnalyticsActionLink
-                  href={COMPANY.contact.phoneHref}
+                  href={company.phoneHref}
                   eventName="phone_click"
                   eventParams={{ location: "contact_card" }}
                   className="flex items-center gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC]"
                 >
                   <Phone className="h-4 w-4 text-[#0071BC]" aria-hidden="true" />
-                  <span dir="ltr">{COMPANY.contact.phoneDisplay}</span>
+                  <span dir="ltr">{company.mobile}</span>
                 </AnalyticsActionLink>
 
-                <AnalyticsActionLink
-                  href={`mailto:${COMPANY.contact.primaryEmail}`}
-                  eventName="email_click"
-                  eventParams={{ location: "contact_card" }}
+                <EmailLink
+                  email={company.primaryEmail}
+                  locale={locale}
+                  analyticsLocation="contact_card"
                   className="flex items-center gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC]"
                 >
                   <Mail className="h-4 w-4 text-[#0071BC]" aria-hidden="true" />
-                  <span dir="ltr">{COMPANY.contact.primaryEmail}</span>
-                </AnalyticsActionLink>
+                  <span dir="ltr">{company.primaryEmail}</span>
+                </EmailLink>
 
                 <AnalyticsActionLink
                   href={whatsappUrl}

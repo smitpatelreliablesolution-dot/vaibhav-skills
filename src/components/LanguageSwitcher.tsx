@@ -4,15 +4,17 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Globe } from "lucide-react";
-import { LOCALES, LOCALE_META, localizePath, NON_DEFAULT_LOCALES, type Locale } from "@/i18n/config";
+import { getActiveLocaleCodes, getLocaleMeta, localizePath, type Locale } from "@/i18n/config";
+import type { ApiLocale } from "@/lib/api-client";
 
 interface LanguageSwitcherProps {
   locale: Locale;
   variant?: "dark" | "light";
+  dynamicLocales?: ApiLocale[];
 }
 
-function stripLocalePrefix(pathname: string): string {
-  for (const loc of NON_DEFAULT_LOCALES) {
+function stripLocalePrefix(pathname: string, activeCodes: string[]): string {
+  for (const loc of activeCodes) {
     if (pathname === `/${loc}`) return "/";
     if (pathname.startsWith(`/${loc}/`)) return pathname.slice(loc.length + 1);
   }
@@ -21,9 +23,14 @@ function stripLocalePrefix(pathname: string): string {
   return pathname || "/";
 }
 
-export function LanguageSwitcher({ locale, variant = "dark" }: LanguageSwitcherProps) {
+export function LanguageSwitcher({
+  locale,
+  variant = "dark",
+  dynamicLocales = [],
+}: LanguageSwitcherProps) {
   const pathname = usePathname() || "/";
-  const baseRoute = stripLocalePrefix(pathname);
+  const codes = getActiveLocaleCodes(dynamicLocales);
+  const baseRoute = stripLocalePrefix(pathname, codes);
 
   return (
     <div className="inline-flex items-center gap-1.5" role="group" aria-label="Language selector">
@@ -31,10 +38,10 @@ export function LanguageSwitcher({ locale, variant = "dark" }: LanguageSwitcherP
         className={`h-3.5 w-3.5 shrink-0 ${variant === "dark" ? "text-slate-300" : "text-slate-500"}`}
         aria-hidden="true"
       />
-      <div className="inline-flex items-center rounded-md border border-white/15 bg-white/5 p-0.5">
-        {LOCALES.map((target) => {
+      <div className="inline-flex flex-wrap items-center rounded-md border border-white/15 bg-white/5 p-0.5">
+        {codes.map((target) => {
           const active = target === locale;
-          const meta = LOCALE_META[target];
+          const meta = getLocaleMeta(target, dynamicLocales);
           const href = localizePath(target, baseRoute);
           const classes =
             variant === "dark"

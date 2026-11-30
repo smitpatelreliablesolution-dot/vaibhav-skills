@@ -1,16 +1,19 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
+import { getServerApiBaseUrl } from "@/lib/api-client";
 import type { Locale } from "./config";
 import type { Dictionary } from "./types";
 import { en } from "./dictionaries/en";
 import { fr } from "./dictionaries/fr";
 import { ar } from "./dictionaries/ar";
 import { es } from "./dictionaries/es";
+import { pt } from "./dictionaries/pt";
 
-const DICTIONARIES: Record<Locale, Dictionary> = {
+const DICTIONARIES: Record<string, Dictionary> = {
   en,
   fr,
   ar,
   es,
+  pt,
 };
 
 export function getDictionary(locale: Locale): Dictionary {
@@ -21,19 +24,42 @@ function applyOverrides(base: Dictionary, overrides: Record<string, string>): Di
   const clone = structuredClone(base) as unknown as Record<string, unknown>;
   for (const [keyPath, value] of Object.entries(overrides)) {
     const parts = keyPath.split(".");
-    let cur: Record<string, unknown> = clone;
+    let cur: unknown = clone;
     for (let i = 0; i < parts.length - 1; i++) {
       const seg = parts[i];
-      if (cur && typeof cur[seg] === "object" && cur[seg] !== null) {
-        cur = cur[seg] as Record<string, unknown>;
+      if (Array.isArray(cur)) {
+        const idx = Number(seg);
+        if (Number.isInteger(idx) && idx >= 0 && idx < cur.length) {
+          cur = cur[idx];
+        } else {
+          cur = null;
+          break;
+        }
+      } else if (cur && typeof cur === "object") {
+        const obj = cur as Record<string, unknown>;
+        if (seg in obj && obj[seg] !== null) {
+          cur = obj[seg];
+        } else {
+          cur = null;
+          break;
+        }
       } else {
-        cur = {};
+        cur = null;
         break;
       }
     }
     const last = parts[parts.length - 1];
-    if (last && typeof cur[last] === "string") {
-      cur[last] = value;
+    if (!last || cur === null || cur === undefined) continue;
+    if (Array.isArray(cur)) {
+      const idx = Number(last);
+      if (Number.isInteger(idx) && idx >= 0 && typeof cur[idx] === "string") {
+        cur[idx] = value;
+      }
+    } else if (typeof cur === "object") {
+      const obj = cur as Record<string, unknown>;
+      if (typeof obj[last] === "string") {
+        obj[last] = value;
+      }
     }
   }
   return clone as unknown as Dictionary;
@@ -46,19 +72,17 @@ function applyOverrides(base: Dictionary, overrides: Record<string, string>): Di
 export async function getLiveDictionary(locale: Locale): Promise<Dictionary> {
   "use cache";
   cacheLife("minutes");
+  cacheTag("catalog");
 
   const base = getDictionary(locale);
-  const apiUrl = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL || "").replace(
-    /\/+$/,
-    ""
-  );
+  const apiUrl = getServerApiBaseUrl();
   if (!apiUrl) {
     return base;
   }
 
   try {
-    const res = await fetch(`${apiUrl}/api/v1/translations/${locale}`, {
-      signal: AbortSignal.timeout(1500),
+    const res = await fetch(`${apiUrl}/api/v1/translations/${encodeURIComponent(locale)}`, {
+      signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return base;
     const data = (await res.json()) as {

@@ -3,7 +3,7 @@ import type { Dictionary } from "../types";
 export const en: Dictionary = {
   common: {
     brandFull: "Vaibhav Silks",
-    establishedBadge: "Est. 1990 • Surat, India",
+    establishedBadge: "Est. {year} • Surat, India",
     suratLocation: "Surat, Gujarat, India",
     b2bBulkNotice: "B2B Wholesale & Full-Container Export Supply",
     exploreFabrics: "Explore Fabrics",
@@ -13,10 +13,11 @@ export const en: Dictionary = {
     enquireForProduct: "Enquire for This Quality",
     viewCategory: "Explore Category",
     viewSpecifications: "View Specifications",
-    allCategories: "View All 13 Fabric Categories",
+    allCategories: "View All {count} Fabric Categories",
     backToFabrics: "All Fabric Categories",
     breadcrumbHome: "Home",
     awaitingPhotoLabel: "Original Mill-Verified Photography Pending Owner Upload",
+    emptyCatalogLabel: "No items currently available in this section.",
     pendingSpecNotice: "Confirmed per Master Sheet / Buyer Specification",
     catalogueDownloadLabel: "Request Approved Catalogue PDF",
     languageLabel: "Language",
@@ -34,8 +35,8 @@ export const en: Dictionary = {
     export: "Export",
     contact: "Contact",
     requestQuote: "Request a Quote",
-    viewAllFabrics: "All 13 Fabric Categories",
-    viewAllFinished: "All 7 Finished Products",
+    viewAllFabrics: "All {count} Fabric Categories",
+    viewAllFinished: "All {count} Finished Products",
     viewAllApplications: "Applications & Regional Markets",
   },
   home: {
@@ -47,9 +48,9 @@ export const en: Dictionary = {
     heroSubtitle: "Polyester, Viscose, Nylon & Blended Woven Fabrics",
     heroMetrics: {
       estLabel: "Established",
-      estValue: "Since 1990",
+      estValue: "Since {year}",
       categoriesLabel: "Woven Catalogue",
-      categoriesValue: "13 Fabric Families",
+      categoriesValue: "{count} Fabric Families",
       exportLabel: "Container Export",
       exportValue: "20ft & 40ft FCL",
       facilityLabel: "Surat Operations",
@@ -60,11 +61,11 @@ export const en: Dictionary = {
     aboutBody:
       "Established in 1990, Vaibhav Silks is a manufacturer and exporter of woven fabrics based in Surat, India. We specialize in polyester, viscose (rayon), nylon and blended fabrics, offering solid-dyed, digitally printed, decorative and specialty woven qualities for apparel, embroidery, printing, traditional clothing, modest fashion, uniforms, nightwear and fashion accessories. We supply textile importers, wholesalers, distributors and garment manufacturers in domestic and international markets.",
     fabricsEyebrow: "OUR FABRIC RANGE",
-    fabricsHeading: "13 Core Woven Fabric Categories",
+    fabricsHeading: "{count} Core Woven Fabric Categories",
     fabricsSubheading:
       "Organized by weave construction, yarn composition and commercial application for bulk wholesale and export procurement.",
     finishedEyebrow: "FINISHED TEXTILE PRODUCTS",
-    finishedHeading: "7 Bulk Finished Product Lines",
+    finishedHeading: "{count} Bulk Finished Product Lines",
     finishedSubheading:
       "Custom finished scarves, headwear, dupattas and institutional uniform sarees/dupattas produced against bulk specifications.",
     applicationsEyebrow: "INDUSTRY & GARMENT APPLICATIONS",
@@ -210,6 +211,15 @@ export const en: Dictionary = {
     referenceIdLabel: "Enquiry Reference ID:",
     resetButton: "Submit Another Enquiry",
     errorGeneric: "Please verify all mandatory fields and try again.",
+    validation: {
+      requiredMin2: "Please enter at least 2 characters.",
+      required: "This field is required.",
+      emailRequired: "Email address is required.",
+      emailInvalid: "Please enter a valid email address.",
+      consentRequired: "Please confirm the privacy consent checkbox before submitting.",
+      fileInvalid: "Allowed files: JPG, PNG, WEBP or PDF (max 5 MB).",
+      fixErrorsBanner: "Please review and correct the highlighted fields above.",
+    },
   },
   contactDetails: {
     officeCardTitle: "Surat Head Office & Inspection Facility",
@@ -290,5 +300,15 @@ export const en: Dictionary = {
     contactColTitle: "Corporate Office & Desk",
     approvalPreviewNotice:
       "B2B Specification & Design Preview — Product details pending owner master confirmation are transparently flagged.",
+  },
+  privacyPage: {
+    seoTitle: "Privacy Notice",
+    seoDescription: "B2B commercial enquiry privacy and data handling notice.",
+    h1: "Privacy Notice",
+    paragraph1:
+      "{brandName} ({address}) collects business contact details, fabric specifications and optional sample attachments submitted through our B2B enquiry forms solely to respond to wholesale and export quotation requests.",
+    paragraph2:
+      "Enquiry records are stored securely in our commercial enquiry database and routed to our official company desks ({primaryEmail} and {additionalEmail}). Personal details are never transmitted to Google Analytics or shared with unauthorized third parties.",
+    paragraph3Prefix: "To update or request deletion of your business enquiry data, contact",
   },
 };

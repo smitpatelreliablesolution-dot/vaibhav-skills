@@ -8,36 +8,31 @@ import {
   Award,
   CheckCircle2,
   Container,
+  FileDown,
   Globe2,
   Layers,
   MessageCircle,
+  Package,
   PackageCheck,
   ShieldCheck,
 } from "lucide-react";
-import {
-  APPLICATION_HUBS,
-  FABRIC_CATEGORIES,
-  FABRIC_PRODUCTS,
-  FINISHED_PRODUCTS,
-} from "@/data/catalog";
-import { COMPANY, buildWhatsAppUrl } from "@/data/company";
-import { isValidLocale, localizePath, type Locale } from "@/i18n/config";
-import { API_BASE_URL } from "@/lib/api-client";
+import { isValidLocale, localizePath } from "@/i18n/config";
 import { getLiveDictionary } from "@/i18n";
+import { formatDynamicCount, formatEstablishedYear } from "@/i18n/format";
 import { buildLocalizedAlternates } from "@/lib/seo";
-import { TextileSwatchArt } from "@/components/TextileSwatchArt";
+import {
+  buildLiveWhatsAppUrl,
+  getLiveApplications,
+  getLiveCategories,
+  getLiveCompany,
+  getLiveFinishedProducts,
+  getLiveProducts,
+} from "@/lib/catalog-data";
+import { FabricVisual } from "@/components/FabricVisual";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
+import { EmailLink } from "@/components/EmailLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
-
-async function safeFetchJSON(url: string) {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
+import { isSvgUrl } from "@/lib/api-client";
 
 export async function generateMetadata({
   params,
@@ -45,16 +40,16 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  if (!isValidLocale(locale)) return {};
+  const company = await getLiveCompany();
+  const extraCodes = company.locales.map((l) => l.code);
+  if (!isValidLocale(locale, extraCodes)) return {};
+
   const dict = await getLiveDictionary(locale);
-  const company = (await safeFetchJSON(`${API_BASE_URL}/api/v1/company`))?.company;
-  const homeData = await safeFetchJSON(`${API_BASE_URL}/api/v1/home`);
-  const home = homeData ? { ...dict.home, ...homeData } : dict.home;
 
   return {
     title: dict.home.seoTitle,
     description: dict.home.seoDescription,
-    alternates: buildLocalizedAlternates(locale, "/"),
+    alternates: buildLocalizedAlternates(locale, "/", company.locales),
     openGraph: {
       title: dict.home.seoTitle,
       description: dict.home.seoDescription,
@@ -81,40 +76,51 @@ async function HomeContent({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!isValidLocale(locale)) notFound();
-  const dict = await getLiveDictionary(locale as Locale);
-  const company = (await safeFetchJSON(`${API_BASE_URL}/api/v1/company`))?.company;
-  const homeData = await safeFetchJSON(`${API_BASE_URL}/api/v1/home`);
-  const home = homeData ? { ...dict.home, ...homeData } : dict.home;
-  const regionalHubs = APPLICATION_HUBS.filter((a) => a.isRegional);
-  const industryHubs = APPLICATION_HUBS.filter((a) => !a.isRegional);
-  const featuredProduct = FABRIC_PRODUCTS.find((p) => p.isFeaturedDemo) ?? FABRIC_PRODUCTS[0];
-  const whatsappUrl = buildWhatsAppUrl(dict.contactDetails.whatsappDefaultMessage);
+  const company = await getLiveCompany();
+  const extraCodes = company.locales.map((l) => l.code);
+  if (!isValidLocale(locale, extraCodes)) notFound();
+
+  const [dict, categories, products, finishedProducts, applications] = await Promise.all([
+    getLiveDictionary(locale),
+    getLiveCategories(locale),
+    getLiveProducts(locale),
+    getLiveFinishedProducts(locale),
+    getLiveApplications(locale),
+  ]);
+
+  const regionalHubs = applications.filter((a) => a.isRegional);
+  const industryHubs = applications.filter((a) => !a.isRegional);
+  const featuredProduct = products.find((p) => p.isFeaturedDemo) ?? products[0];
+  const spotlightProducts = products.slice(0, 4);
+  const whatsappUrl = buildLiveWhatsAppUrl(
+    dict.contactDetails.whatsappDefaultMessage,
+    company.whatsappDigits
+  );
 
   return (
     <div className="bg-white">
       {/* 1. HERO SECTION */}
       <section className="relative overflow-hidden border-b border-slate-200 bg-white bg-weave-grid">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20 lg:px-8">
+          <div className="grid grid-cols-1 items-center gap-9 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#0071BC]/20 bg-[#0071BC]/5 px-3.5 py-1.5 text-xs font-bold tracking-wider text-[#0071BC] uppercase">
-                <span className="h-2 w-2 rounded-full bg-[#F5821F]" aria-hidden="true" />
-                <span>{home.heroEyebrow}</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#0071BC]/20 bg-[#0071BC]/5 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#0071BC] uppercase sm:px-3.5 sm:text-xs">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#F5821F]" aria-hidden="true" />
+                <span>{dict.home.heroEyebrow}</span>
               </div>
 
-              <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-[#0A2540] sm:text-5xl lg:leading-[1.12]">
+              <h1 className="mt-4 text-2xl leading-tight font-extrabold tracking-tight text-[#0A2540] sm:mt-5 sm:text-5xl lg:leading-[1.12]">
                 {dict.home.heroH1}
               </h1>
 
-              <p className="mt-4 max-w-2xl text-lg font-medium text-slate-600 sm:text-xl">
+              <p className="mt-3.5 max-w-2xl text-base leading-relaxed font-medium text-slate-600 sm:mt-4 sm:text-xl">
                 {dict.home.heroSubtitle}
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <div className="mt-7 grid grid-cols-1 gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5">
                 <Link
                   href={localizePath(locale, "/fabrics")}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#0A2540] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0071BC]"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0A2540] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0071BC] sm:px-6 sm:py-3.5"
                 >
                   <span>{dict.common.exploreFabrics}</span>
                   <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -122,7 +128,7 @@ async function HomeContent({
 
                 <Link
                   href={localizePath(locale, "/contact-us")}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C]"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F5821F] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C] sm:px-6 sm:py-3.5"
                 >
                   <span>{dict.common.sendBulkEnquiry}</span>
                 </Link>
@@ -133,21 +139,39 @@ async function HomeContent({
                   rel="noopener noreferrer"
                   eventName="whatsapp_click"
                   eventParams={{ location: "hero" }}
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-50 px-5 py-3.5 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 sm:py-3.5"
                 >
                   <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   <span>{dict.common.enquireWhatsApp}</span>
                 </AnalyticsActionLink>
+
+                {company.cataloguePdfUrl ? (
+                  <AnalyticsActionLink
+                    href={company.cataloguePdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    eventName="catalogue_download"
+                    eventParams={{ location: "hero" }}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC] sm:py-3.5"
+                  >
+                    <FileDown className="h-4 w-4 text-[#0071BC]" aria-hidden="true" />
+                    <span>{dict.common.catalogueDownloadLabel}</span>
+                  </AnalyticsActionLink>
+                ) : null}
               </div>
 
               {/* 4 Trust Metrics Strip */}
-              <dl className="mt-10 grid grid-cols-2 gap-4 border-t border-slate-200 pt-8 sm:grid-cols-4">
+              <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-slate-200 pt-6 sm:mt-10 sm:grid-cols-4 sm:pt-8">
                 <div>
                   <dt className="text-xs font-medium text-slate-500 uppercase">
                     {dict.home.heroMetrics.estLabel}
                   </dt>
                   <dd className="mt-1 text-base font-bold text-[#0A2540]">
-                    {dict.home.heroMetrics.estValue}
+                    {formatEstablishedYear(
+                      dict.home.heroMetrics.estValue,
+                      company.establishedYear,
+                      locale
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -155,7 +179,11 @@ async function HomeContent({
                     {dict.home.heroMetrics.categoriesLabel}
                   </dt>
                   <dd className="mt-1 text-base font-bold text-[#0A2540]">
-                    {dict.home.heroMetrics.categoriesValue}
+                    {formatDynamicCount(
+                      dict.home.heroMetrics.categoriesValue,
+                      categories.length,
+                      locale
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -178,94 +206,82 @@ async function HomeContent({
             </div>
 
             {/* Right Architectural Swatch Preview */}
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-lg">
-                <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div>
-                    <p className="text-[11px] font-bold tracking-wider text-[#0071BC] uppercase">
-                      {dict.productPage.canonicalBadge}
-                    </p>
-                    <p className="text-sm font-bold text-[#0A2540]">{featuredProduct.tradeName}</p>
-                  </div>
-                  <Link
-                    href={localizePath(
-                      locale,
-                      `/fabrics/${featuredProduct.canonicalCategory}/${featuredProduct.slug}`
-                    )}
-                    className="rounded-md bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0A2540] transition-colors hover:bg-[#0071BC] hover:text-white"
-                  >
-                    {dict.common.viewSpecifications}
-                  </Link>
+            {featuredProduct || company.heroBannerUrl ? (
+              <div className="lg:col-span-5">
+                <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg sm:p-4">
+                  {company.heroBannerUrl ? (
+                    <div className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                      <Image
+                        src={company.heroBannerUrl}
+                        alt={company.brandName}
+                        width={640}
+                        height={360}
+                        unoptimized={isSvgUrl(company.heroBannerUrl)}
+                        className="aspect-[16/9] w-full object-cover"
+                      />
+                    </div>
+                  ) : null}
+                  {featuredProduct ? (
+                    <>
+                      <div className="mb-3.5 flex flex-col gap-2.5 border-b border-slate-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold tracking-wider text-[#0071BC] uppercase sm:text-[11px]">
+                            {dict.productPage.canonicalBadge}
+                          </p>
+                          <p className="mt-0.5 text-base font-bold text-[#0A2540] sm:text-sm">
+                            {featuredProduct.tradeName}
+                          </p>
+                        </div>
+                        <Link
+                          href={localizePath(
+                            locale,
+                            `/fabrics/${featuredProduct.canonicalCategory}/${featuredProduct.slug}`
+                          )}
+                          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold whitespace-nowrap text-[#0A2540] transition-colors hover:bg-[#0071BC] hover:text-white sm:w-auto sm:py-1.5"
+                        >
+                          <span>{dict.common.viewSpecifications}</span>
+                          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                        </Link>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                        {spotlightProducts.map((prod) => (
+                          <Link
+                            key={prod.slug}
+                            href={localizePath(
+                              locale,
+                              `/fabrics/${prod.canonicalCategory}/${prod.slug}`
+                            )}
+                            className="group flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/50 p-1.5 transition-all hover:border-[#0071BC]/40 hover:bg-white hover:shadow-xs sm:p-2"
+                          >
+                            <FabricVisual
+                              imageUrl={prod.images.main}
+                              pattern={prod.pattern}
+                              label={`${prod.tradeName} swatch`}
+                              logoUrl={company.logoUrl}
+                              brandName={company.brandName}
+                              className="rounded-lg border-slate-200/70 transition-transform group-hover:scale-[1.01]"
+                            />
+                            <span className="mt-2 line-clamp-2 px-1 pb-0.5 text-center text-[11px] leading-snug font-semibold text-[#0A2540] group-hover:text-[#0071BC] sm:text-start sm:text-xs">
+                              {prod.tradeName}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+
+                      <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center text-[11px] text-slate-500 sm:text-start">
+                        {dict.common.awaitingPhotoLabel}
+                      </p>
+                    </>
+                  ) : null}
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Link
-                    href={localizePath(locale, "/fabrics/satin/japanese-satin-crepe")}
-                    className="group block"
-                  >
-                    <TextileSwatchArt
-                      pattern="satin"
-                      label="Japanese Satin Crepe swatch"
-                      className="rounded-xl transition-transform group-hover:scale-[1.01]"
-                    />
-                    <span className="mt-1.5 block text-xs font-semibold text-slate-700 group-hover:text-[#0071BC]">
-                      Japanese Satin Crepe
-                    </span>
-                  </Link>
-
-                  <Link
-                    href={localizePath(locale, "/fabrics/chiffon/hi-multi-chiffon")}
-                    className="group block"
-                  >
-                    <TextileSwatchArt
-                      pattern="chiffon"
-                      label="Hi-Multi Chiffon swatch"
-                      className="rounded-xl transition-transform group-hover:scale-[1.01]"
-                    />
-                    <span className="mt-1.5 block text-xs font-semibold text-slate-700 group-hover:text-[#0071BC]">
-                      Hi-Multi Chiffon
-                    </span>
-                  </Link>
-
-                  <Link
-                    href={localizePath(locale, "/fabrics/metallic-jacquard/metallic-chiffon-jacquard")}
-                    className="group block"
-                  >
-                    <TextileSwatchArt
-                      pattern="metallic-jacquard"
-                      label="Metallic Chiffon Jacquard swatch"
-                      className="rounded-xl transition-transform group-hover:scale-[1.01]"
-                    />
-                    <span className="mt-1.5 block text-xs font-semibold text-slate-700 group-hover:text-[#0071BC]">
-                      Metallic Jacquard
-                    </span>
-                  </Link>
-
-                  <Link
-                    href={localizePath(locale, "/fabrics/uniform-fabrics/70x68-uniform-georgette")}
-                    className="group block"
-                  >
-                    <TextileSwatchArt
-                      pattern="uniform"
-                      label="70x68 Uniform Georgette swatch"
-                      className="rounded-xl transition-transform group-hover:scale-[1.01]"
-                    />
-                    <span className="mt-1.5 block text-xs font-semibold text-slate-700 group-hover:text-[#0071BC]">
-                      70x68 Uniform Georgette
-                    </span>
-                  </Link>
-                </div>
-
-                <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-                  {dict.common.awaitingPhotoLabel}
-                </p>
               </div>
-            </div>
+            ) : null}
           </div>
         </div>
       </section>
 
-      {/* 2. ABOUT INTRODUCTION (PDF A1.2) */}
+      {/* 2. ABOUT INTRODUCTION */}
       <section className="border-b border-slate-200 bg-white py-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
@@ -293,7 +309,7 @@ async function HomeContent({
         </div>
       </section>
 
-      {/* 3. OUR FABRIC RANGE — 13 CLICKABLE TILES (PDF A1.4) */}
+      {/* 3. OUR FABRIC RANGE — CLICKABLE TILES (MongoDB + Static Fallback) */}
       <section className="border-b border-slate-200 bg-[#F8FAFC] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -302,7 +318,7 @@ async function HomeContent({
                 {dict.home.fabricsEyebrow}
               </p>
               <h2 className="mt-2 text-2xl font-bold text-[#0A2540] sm:text-3xl">
-                {dict.home.fabricsHeading}
+                {formatDynamicCount(dict.home.fabricsHeading, categories.length, locale)}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
                 {dict.home.fabricsSubheading}
@@ -310,53 +326,78 @@ async function HomeContent({
             </div>
             <Link
               href={localizePath(locale, "/fabrics")}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC]"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC] sm:w-auto"
             >
-              <span>{dict.common.allCategories}</span>
+              <span>{formatDynamicCount(dict.common.allCategories, categories.length, locale)}</span>
               <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {FABRIC_CATEGORIES.map((category) => (
-              <Link
-                key={category.slug}
-                href={localizePath(locale, `/fabrics/${category.slug}`)}
-                className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:border-[#0071BC]/50 hover:shadow-md"
-              >
-                <TextileSwatchArt
-                  pattern={category.pattern}
-                  label={category.name[locale]}
-                  aspectClass="aspect-[16/10]"
-                  className="border-x-0 border-t-0"
-                />
-                <div className="flex flex-1 flex-col p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                      {category.name[locale]}
-                    </h3>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
-                      {String(category.sortOrder).padStart(2, "0")}
-                    </span>
+          {categories.length === 0 ? (
+            <div className="mt-10 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-600">
+              {dict.common.emptyCatalogLabel}
+            </div>
+          ) : (
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {categories.map((category) => {
+                const catProductCount = products.filter(
+                  (p) =>
+                    p.canonicalCategory === category.slug ||
+                    p.crossLinkedCategories.includes(category.slug)
+                ).length;
+                return (
+                <Link
+                  key={category.slug}
+                  href={localizePath(locale, `/fabrics/${category.slug}`)}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:border-[#0071BC]/50 hover:shadow-md"
+                >
+                  <FabricVisual
+                    imageUrl={category.imageUrl}
+                    pattern={category.pattern}
+                    label={category.name}
+                    logoUrl={company.logoUrl}
+                    brandName={company.brandName}
+                    aspectClass="aspect-[16/10]"
+                    className="border-x-0 border-t-0"
+                  />
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
+                        {category.name}
+                      </h3>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span
+                          title="Products in category"
+                          className="inline-flex items-center gap-0.5 rounded bg-[#0071BC]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0071BC]"
+                        >
+                          <Package className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span>{catProductCount}</span>
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                          {String(category.sortOrder).padStart(2, "0")}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="mt-2 flex-1 text-xs leading-relaxed text-slate-600">
+                      {category.shortTagline}
+                    </p>
+                    <div className="mt-4 flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
+                      <span>{dict.common.viewCategory}</span>
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 rtl:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </div>
                   </div>
-                  <p className="mt-2 flex-1 text-xs leading-relaxed text-slate-600">
-                    {category.shortTagline[locale]}
-                  </p>
-                  <div className="mt-4 flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
-                    <span>{dict.common.viewCategory}</span>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 rtl:rotate-180"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
+                </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 4. FINISHED TEXTILE PRODUCTS — 7 SEPARATE TILES (PDF A1.5) */}
+      {/* 4. FINISHED TEXTILE PRODUCTS */}
       <section className="border-b border-slate-200 bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -365,7 +406,7 @@ async function HomeContent({
                 {dict.home.finishedEyebrow}
               </p>
               <h2 className="mt-2 text-2xl font-bold text-[#0A2540] sm:text-3xl">
-                {dict.home.finishedHeading}
+                {formatDynamicCount(dict.home.finishedHeading, finishedProducts.length, locale)}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
                 {dict.home.finishedSubheading}
@@ -373,47 +414,64 @@ async function HomeContent({
             </div>
             <Link
               href={localizePath(locale, "/finished-textile-products")}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC]"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC] sm:w-auto"
             >
-              <span>{dict.nav.viewAllFinished}</span>
+              <span>
+                {formatDynamicCount(dict.nav.viewAllFinished, finishedProducts.length, locale)}
+              </span>
               <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {FINISHED_PRODUCTS.map((item) => (
-              <Link
-                key={item.slug}
-                href={localizePath(locale, `/finished-textile-products/${item.slug}`)}
-                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-5 transition-all hover:border-[#0071BC]/50 hover:bg-white hover:shadow-sm"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Layers className="h-5 w-5 text-[#0071BC]" aria-hidden="true" />
-                    {item.linkFromUniformHub ? (
-                      <span className="rounded-full bg-[#0A2540]/5 px-2.5 py-0.5 text-[10px] font-semibold text-[#0A2540]">
-                        Uniform Line
-                      </span>
-                    ) : null}
+          {finishedProducts.length === 0 ? (
+            <div className="mt-10 rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-600">
+              {dict.common.emptyCatalogLabel}
+            </div>
+          ) : (
+            <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {finishedProducts.map((item) => (
+                <Link
+                  key={item.slug}
+                  href={localizePath(locale, `/finished-textile-products/${item.slug}`)}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/50 transition-all hover:border-[#0071BC]/50 hover:bg-white hover:shadow-sm"
+                >
+                  <FabricVisual
+                    imageUrl={item.imageUrl}
+                    pattern="specialty"
+                    label={item.name}
+                    logoUrl={company.logoUrl}
+                    brandName={company.brandName}
+                    aspectClass="aspect-[16/10]"
+                    className="border-x-0 border-t-0"
+                  />
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <Layers className="h-5 w-5 text-[#0071BC]" aria-hidden="true" />
+                        {item.linkFromUniformHub ? (
+                          <span className="rounded-full bg-[#0A2540]/5 px-2.5 py-0.5 text-[10px] font-semibold text-[#0A2540]">
+                            {dict.nav.fabrics}
+                          </span>
+                        ) : null}
+                      </div>
+                      <h3 className="mt-3 text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
+                        {item.name}
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.shortDesc}</p>
+                    </div>
+                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
+                      {dict.common.viewSpecifications}
+                      <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                    </span>
                   </div>
-                  <h3 className="mt-3 text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                    {item.name[locale]}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    {item.shortDesc[locale]}
-                  </p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
-                  {dict.common.viewSpecifications}
-                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
-                </span>
-              </Link>
-            ))}
-          </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 5. APPLICATIONS (PDF A5) */}
+      {/* 5. APPLICATIONS */}
       <section className="border-b border-slate-200 bg-[#F8FAFC] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -430,35 +488,41 @@ async function HomeContent({
             </div>
             <Link
               href={localizePath(locale, "/applications")}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC]"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0A2540] transition-colors hover:border-[#0071BC] hover:text-[#0071BC] sm:w-auto"
             >
               <span>{dict.nav.viewAllApplications}</span>
               <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {industryHubs.map((app) => (
-              <Link
-                key={app.slug}
-                href={localizePath(locale, `/applications/${app.slug}`)}
-                className="group rounded-xl border border-slate-200 bg-white p-5 transition-all hover:border-[#0071BC]/50 hover:shadow-sm"
-              >
-                <h3 className="text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                  {app.title[locale]}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-600">{app.summary[locale]}</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
-                  {dict.common.viewCategory}
-                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
-                </span>
-              </Link>
-            ))}
-          </div>
+          {industryHubs.length === 0 ? (
+            <div className="mt-10 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-600">
+              {dict.common.emptyCatalogLabel}
+            </div>
+          ) : (
+            <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {industryHubs.map((app) => (
+                <Link
+                  key={app.slug}
+                  href={localizePath(locale, `/applications/${app.slug}`)}
+                  className="group rounded-xl border border-slate-200 bg-white p-5 transition-all hover:border-[#0071BC]/50 hover:shadow-sm"
+                >
+                  <h3 className="text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
+                    {app.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600">{app.summary}</p>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#0071BC]">
+                    {dict.common.viewCategory}
+                    <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 6. INTERNATIONAL MARKETS (PDF A1.6 + A6 Regional Links) */}
+      {/* 6. INTERNATIONAL MARKETS */}
       <section className="border-b border-slate-200 bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
@@ -487,29 +551,35 @@ async function HomeContent({
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
-              {regionalHubs.map((region) => (
-                <Link
-                  key={region.slug}
-                  href={localizePath(locale, `/applications/${region.slug}`)}
-                  className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition-all hover:border-[#0071BC]/50 hover:bg-white hover:shadow-sm"
-                >
-                  <p className="text-[11px] font-bold tracking-wider text-[#0071BC] uppercase">
-                    {region.countriesOrFocus?.[locale]}
-                  </p>
-                  <h3 className="mt-1.5 text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
-                    {region.title[locale]}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                    {region.summary[locale]}
-                  </p>
-                </Link>
-              ))}
+              {regionalHubs.length === 0 ? (
+                <div className="col-span-full rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-600">
+                  {dict.common.emptyCatalogLabel}
+                </div>
+              ) : (
+                regionalHubs.map((region) => (
+                  <Link
+                    key={region.slug}
+                    href={localizePath(locale, `/applications/${region.slug}`)}
+                    className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition-all hover:border-[#0071BC]/50 hover:bg-white hover:shadow-sm"
+                  >
+                    {region.countriesOrFocus ? (
+                      <p className="text-[11px] font-bold tracking-wider text-[#0071BC] uppercase">
+                        {region.countriesOrFocus}
+                      </p>
+                    ) : null}
+                    <h3 className="mt-1.5 text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">
+                      {region.title}
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600">{region.summary}</p>
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 7. QUALITY & OPERATIONS (PDF A1.7) */}
+      {/* 7. QUALITY & OPERATIONS */}
       <section className="border-b border-slate-200 bg-[#F8FAFC] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
@@ -544,46 +614,52 @@ async function HomeContent({
         </div>
       </section>
 
-      {/* 8. HERITAGE (PDF A1.1 Section Order) */}
-      <section className="border-b border-slate-200 bg-white py-14 sm:py-16">
+      {/* 8. HERITAGE */}
+      <section className="border-b border-slate-200 bg-white py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-slate-200 bg-slate-50/70 p-8 md:flex-row md:items-center">
+          <div className="flex flex-col items-center justify-between gap-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center sm:gap-8 sm:p-8 md:flex-row md:items-center md:text-start">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-bold tracking-widest text-[#ED1C24] uppercase">
                 <Award className="h-4 w-4" aria-hidden="true" />
                 <span>{dict.home.heritageEyebrow}</span>
               </div>
-              <h2 className="mt-2 text-2xl font-bold text-[#0A2540]">{dict.home.heritageHeading}</h2>
+              <h2 className="mt-2 text-xl font-bold text-[#0A2540] sm:text-2xl">{dict.home.heritageHeading}</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-700 sm:text-base">
                 {dict.home.heritageBody}
               </p>
             </div>
-            <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="w-full max-w-[210px] shrink-0 rounded-xl border border-slate-200 bg-white p-5 shadow-xs md:w-auto">
               <Image
-                src="/brand/vaibhav-main-logo.svg"
-                alt={COMPANY.brandName}
+                src={company.logoUrl || "/brand/vaibhav-main-logo.svg"}
+                alt={company.brandName}
                 width={100}
                 height={72}
-                unoptimized
-                className="mx-auto h-16 w-auto"
+                unoptimized={isSvgUrl(company.logoUrl || "/brand/vaibhav-main-logo.svg")}
+                className="mx-auto h-16 w-auto max-w-[140px] rounded object-contain"
               />
-              <Image
-                src="/brand/vaibhav-silks-wordmark.svg"
-                alt="Vaibhav Silks"
-                width={150}
-                height={16}
-                unoptimized
-                className="mx-auto mt-3 h-4 w-auto"
-              />
+              {company.brandName !== "Vaibhav Silks" || company.logoUrl ? (
+                <p className="mt-3 text-center text-sm font-extrabold tracking-tight text-[#0A2540]">
+                  {company.brandName}
+                </p>
+              ) : (
+                <Image
+                  src="/brand/vaibhav-silks-wordmark.svg"
+                  alt={company.brandName}
+                  width={150}
+                  height={16}
+                  unoptimized
+                  className="mx-auto mt-3 h-4 w-auto"
+                />
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 9. BULK ENQUIRY CTA (PDF A1.1 Final Section) */}
-      <section className="bg-[#0A2540] py-16 text-white">
+      {/* 9. BULK ENQUIRY CTA */}
+      <section className="bg-[#0A2540] py-14 text-white sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+          <div className="grid grid-cols-1 items-center gap-7 text-center lg:grid-cols-12 lg:gap-8 lg:text-start">
             <div className="lg:col-span-8">
               <p className="text-xs font-bold tracking-widest text-[#F5821F] uppercase">
                 {dict.home.enquiryEyebrow}
@@ -591,31 +667,41 @@ async function HomeContent({
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
                 {dict.home.enquiryHeading}
               </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+              <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base lg:mx-0">
                 {dict.home.enquiryBody}
               </p>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs text-slate-300 lg:justify-start">
+                <EmailLink
+                  email={company.primaryEmail}
+                  locale={locale}
+                  analyticsLocation="home_cta"
+                  className="inline-flex items-center gap-1.5 text-slate-200 underline-offset-2 transition-colors hover:text-white hover:underline"
+                >
                   <CheckCircle2 className="h-4 w-4 text-[#F5821F]" aria-hidden="true" />
-                  <span dir="ltr">{COMPANY.contact.primaryEmail}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
+                  <span dir="ltr">{company.primaryEmail}</span>
+                </EmailLink>
+                <AnalyticsActionLink
+                  href={company.phoneHref}
+                  eventName="phone_click"
+                  eventParams={{ location: "home_cta" }}
+                  className="inline-flex items-center gap-1.5 text-slate-200 underline-offset-2 transition-colors hover:text-white hover:underline"
+                >
                   <CheckCircle2 className="h-4 w-4 text-[#F5821F]" aria-hidden="true" />
-                  <span dir="ltr">{COMPANY.contact.phoneDisplay}</span>
-                </span>
+                  <span dir="ltr">{company.mobile}</span>
+                </AnalyticsActionLink>
               </div>
             </div>
-            <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
+            <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:justify-center lg:col-span-4 lg:justify-end">
               <Link
                 href={localizePath(locale, "/contact-us")}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#D96B0C]"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#D96B0C]"
               >
                 <span>{dict.common.sendBulkEnquiry}</span>
                 <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
               </Link>
               <Link
                 href={localizePath(locale, "/export")}
-                className="inline-flex items-center rounded-lg border border-white/25 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
               >
                 {dict.nav.export}
               </Link>

@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Script from "next/script";
 import { CheckCircle2, FileUp, Info, Loader2, Send } from "lucide-react";
 import type { Dictionary } from "@/i18n/types";
 import type { Locale } from "@/i18n/config";
 import { submitEnquiry } from "@/lib/api-client";
 import { trackAnalyticsEvent } from "@/lib/analytics";
+import { RichEmailText } from "./EmailLink";
 
 interface EnquiryFormProps {
   locale: Locale;
@@ -15,10 +17,19 @@ interface EnquiryFormProps {
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TURNSTILE_SITE_KEY = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "").trim();
 
 export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
   const searchParams = useSearchParams();
   const preselectedProduct = searchParams.get("product")?.trim() || "";
+  const vCopy = dict.enquiryForm.validation;
+  const formRenderedAtRef = useRef<number>(0);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    formRenderedAtRef.current = Date.now();
+  }, []);
 
   const [companyName, setCompanyName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
@@ -41,10 +52,21 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successRefId, setSuccessRefId] = useState<string | null>(null);
+
+  function clearFieldError(name: string) {
+    setFieldErrors((prev) => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     setErrorMsg("");
+    clearFieldError("attachment");
     const file = e.target.files?.[0] || null;
     if (!file) {
       setAttachment(null);
@@ -52,14 +74,11 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
     }
     const lowerName = file.name.toLowerCase();
     const validExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-    if (!validExt) {
-      setErrorMsg(dict.enquiryForm.attachmentHint);
-      e.target.value = "";
-      setAttachment(null);
-      return;
-    }
-    if (file.size > MAX_FILE_BYTES) {
-      setErrorMsg(dict.enquiryForm.attachmentHint);
+    if (!validExt || file.size > MAX_FILE_BYTES) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        attachment: dict.enquiryForm.attachmentHint || vCopy.fileInvalid,
+      }));
       e.target.value = "";
       setAttachment(null);
       return;
@@ -71,18 +90,27 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
     e.preventDefault();
     setErrorMsg("");
 
-    if (
-      !companyName.trim() ||
-      !contactPerson.trim() ||
-      !country.trim() ||
-      !email.trim() ||
-      !fabricQuality.trim() ||
-      !quantity.trim() ||
-      !privacyConsent
-    ) {
-      setErrorMsg(dict.enquiryForm.errorGeneric);
+    const nextErrors: Record<string, string> = {};
+    if (companyName.trim().length < 2) nextErrors.companyName = vCopy.requiredMin2;
+    if (contactPerson.trim().length < 2) nextErrors.contactPerson = vCopy.requiredMin2;
+    if (country.trim().length < 2) nextErrors.country = vCopy.requiredMin2;
+    if (!email.trim()) {
+      nextErrors.email = vCopy.emailRequired;
+    } else if (!EMAIL_REGEX.test(email.trim())) {
+      nextErrors.email = vCopy.emailInvalid;
+    }
+    if (fabricQuality.trim().length < 2) nextErrors.fabricQuality = vCopy.requiredMin2;
+    if (!quantity.trim()) nextErrors.quantity = vCopy.required;
+    if (!privacyConsent) nextErrors.privacyConsent = vCopy.consentRequired;
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setErrorMsg(vCopy.fixErrorsBanner);
+      const firstKey = Object.keys(nextErrors)[0];
+      if (firstKey) document.getElementById(firstKey)?.focus();
       return;
     }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -104,12 +132,33 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
       fd.append("additionalRequirements", additionalRequirements.trim());
       fd.append("privacyConsent", String(privacyConsent));
       fd.append("website_url", honeypot);
+      if (formRenderedAtRef.current > 0) {
+        fd.append("formElapsedMs", String(Math.max(0, Date.now() - formRenderedAtRef.current)));
+      }
+      if (TURNSTILE_SITE_KEY && formRef.current) {
+        const turnstileInput = formRef.current.querySelector<HTMLInputElement>(
+          'input[name="cf-turnstile-response"]'
+        );
+        if (turnstileInput?.value) {
+          fd.append("cf-turnstile-response", turnstileInput.value);
+        }
+      }
       if (attachment) {
         fd.append("attachment", attachment);
       }
 
       const result = await submitEnquiry(fd);
       if (!result.success) {
+        const apiFieldErrs = (result as { details?: Record<string, string[]> }).details;
+        if (apiFieldErrs && typeof apiFieldErrs === "object") {
+          const mapped: Record<string, string> = {};
+          for (const [k, msgs] of Object.entries(apiFieldErrs)) {
+            if (Array.isArray(msgs) && msgs.length > 0) {
+              mapped[k] = msgs[0];
+            }
+          }
+          if (Object.keys(mapped).length > 0) setFieldErrors(mapped);
+        }
         setErrorMsg(result.error || dict.enquiryForm.errorGeneric);
         return;
       }
@@ -131,6 +180,7 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
   function handleReset() {
     setSuccessRefId(null);
     setErrorMsg("");
+    setFieldErrors({});
     setQuantity("");
     setGsm("");
     setWidth("");
@@ -150,7 +200,11 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
           <div>
             <h2 className="text-xl font-bold text-[#0A2540]">{dict.enquiryForm.successTitle}</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-700">
-              {dict.enquiryForm.successMessage}
+              <RichEmailText
+                text={dict.enquiryForm.successMessage}
+                locale={locale}
+                analyticsLocation="enquiry_success"
+              />
             </p>
             <p className="mt-4 inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-[#0A2540]">
               <span>{dict.enquiryForm.referenceIdLabel}</span>
@@ -175,9 +229,18 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
 
   const inputClass =
     "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0071BC] focus:ring-2 focus:ring-[#0071BC]/15 focus:outline-none";
+  const getInputClass = (name: string) =>
+    `${inputClass}${fieldErrors[name] ? " !border-[#ED1C24] !ring-[#ED1C24]/15" : ""}`;
+  const renderFieldError = (name: string) =>
+    fieldErrors[name] ? (
+      <p id={`${name}-error`} role="alert" className="mt-1.5 text-xs font-medium text-[#ED1C24]">
+        {fieldErrors[name]}
+      </p>
+    ) : null;
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
       noValidate
@@ -224,11 +287,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="companyName"
             type="text"
             required
+            aria-invalid={Boolean(fieldErrors.companyName)}
             value={companyName}
-            onChange={(e) => setCompanyName(e.target.value)}
+            onChange={(e) => {
+              setCompanyName(e.target.value);
+              clearFieldError("companyName");
+            }}
             placeholder={dict.enquiryForm.placeholders.companyName}
-            className={inputClass}
+            className={getInputClass("companyName")}
           />
+          {renderFieldError("companyName")}
         </div>
 
         {/* 2. Contact Person* */}
@@ -241,11 +309,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="contactPerson"
             type="text"
             required
+            aria-invalid={Boolean(fieldErrors.contactPerson)}
             value={contactPerson}
-            onChange={(e) => setContactPerson(e.target.value)}
+            onChange={(e) => {
+              setContactPerson(e.target.value);
+              clearFieldError("contactPerson");
+            }}
             placeholder={dict.enquiryForm.placeholders.contactPerson}
-            className={inputClass}
+            className={getInputClass("contactPerson")}
           />
+          {renderFieldError("contactPerson")}
         </div>
 
         {/* 3. Country* */}
@@ -258,11 +331,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="country"
             type="text"
             required
+            aria-invalid={Boolean(fieldErrors.country)}
             value={country}
-            onChange={(e) => setCountry(e.target.value)}
+            onChange={(e) => {
+              setCountry(e.target.value);
+              clearFieldError("country");
+            }}
             placeholder={dict.enquiryForm.placeholders.country}
-            className={inputClass}
+            className={getInputClass("country")}
           />
+          {renderFieldError("country")}
         </div>
 
         {/* 4. Email Address* */}
@@ -276,11 +354,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             type="email"
             required
             dir="ltr"
+            aria-invalid={Boolean(fieldErrors.email)}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearFieldError("email");
+            }}
             placeholder={dict.enquiryForm.placeholders.email}
-            className={inputClass}
+            className={getInputClass("email")}
           />
+          {renderFieldError("email")}
         </div>
 
         {/* 5. Contact Number / WhatsApp Number */}
@@ -296,8 +379,9 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             value={phoneWhatsapp}
             onChange={(e) => setPhoneWhatsapp(e.target.value)}
             placeholder={dict.enquiryForm.placeholders.phoneWhatsapp}
-            className={inputClass}
+            className={getInputClass("phoneWhatsapp")}
           />
+          {renderFieldError("phoneWhatsapp")}
         </div>
 
         {/* 6. Business Type */}
@@ -310,7 +394,7 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="businessType"
             value={businessType}
             onChange={(e) => setBusinessType(e.target.value)}
-            className={inputClass}
+            className={getInputClass("businessType")}
           >
             <option value="Importer">{dict.enquiryForm.businessTypes.importer}</option>
             <option value="Wholesaler">{dict.enquiryForm.businessTypes.wholesaler}</option>
@@ -332,11 +416,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="fabricQuality"
             type="text"
             required
+            aria-invalid={Boolean(fieldErrors.fabricQuality)}
             value={fabricQuality}
-            onChange={(e) => setEditedFabricQuality(e.target.value)}
+            onChange={(e) => {
+              setEditedFabricQuality(e.target.value);
+              clearFieldError("fabricQuality");
+            }}
             placeholder={dict.enquiryForm.placeholders.fabricQuality}
-            className={inputClass}
+            className={getInputClass("fabricQuality")}
           />
+          {renderFieldError("fabricQuality")}
         </div>
 
         {/* 8. Required Quantity* */}
@@ -349,11 +438,16 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
             name="quantity"
             type="text"
             required
+            aria-invalid={Boolean(fieldErrors.quantity)}
             value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+            onChange={(e) => {
+              setQuantity(e.target.value);
+              clearFieldError("quantity");
+            }}
             placeholder={dict.enquiryForm.placeholders.quantity}
-            className={inputClass}
+            className={getInputClass("quantity")}
           />
+          {renderFieldError("quantity")}
         </div>
 
         {/* 9. Fabric GSM */}
@@ -457,10 +551,14 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
 
         {/* 15. Sample / Spec Upload */}
         <div className="sm:col-span-2">
-          <label htmlFor="attachment" className="block text-xs font-bold text-[#0A2540]">
+          <label htmlFor="attachment" className="block cursor-pointer text-xs font-bold text-[#0A2540]">
             {dict.enquiryForm.labels.attachment}
           </label>
-          <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3">
+          <div
+            className={`mt-1.5 flex items-center gap-3 rounded-xl border border-dashed bg-slate-50 px-4 py-3 ${
+              fieldErrors.attachment ? "border-[#ED1C24]" : "border-slate-300"
+            }`}
+          >
             <FileUp className="h-5 w-5 shrink-0 text-[#0071BC]" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <input
@@ -469,28 +567,36 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
                 type="file"
                 accept=".jpg,.jpeg,.png,.webp,.pdf"
                 onChange={handleFileChange}
-                className="block w-full text-xs text-slate-600 file:me-3 file:rounded-md file:border-0 file:bg-[#0A2540] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#0071BC]"
+                className="block w-full cursor-pointer text-xs text-slate-600 file:me-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[#0A2540] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#0071BC]"
               />
               <p className="mt-1 text-[11px] text-slate-500">{dict.enquiryForm.attachmentHint}</p>
             </div>
           </div>
+          {renderFieldError("attachment")}
         </div>
       </div>
 
       {/* Privacy Notice Consent */}
-      <div className="mt-6 flex items-start gap-3">
-        <input
-          id="privacyConsent"
-          name="privacyConsent"
-          type="checkbox"
-          required
-          checked={privacyConsent}
-          onChange={(e) => setPrivacyConsent(e.target.checked)}
-          className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0071BC] focus:ring-[#0071BC]"
-        />
-        <label htmlFor="privacyConsent" className="text-xs leading-relaxed text-slate-600">
-          {dict.enquiryForm.labels.privacyConsent} <span className="text-[#ED1C24]">*</span>
-        </label>
+      <div className="mt-6">
+        <div className="flex items-start gap-3">
+          <input
+            id="privacyConsent"
+            name="privacyConsent"
+            type="checkbox"
+            required
+            aria-invalid={Boolean(fieldErrors.privacyConsent)}
+            checked={privacyConsent}
+            onChange={(e) => {
+              setPrivacyConsent(e.target.checked);
+              clearFieldError("privacyConsent");
+            }}
+            className="mt-1 h-4 w-4 cursor-pointer rounded border-slate-300 text-[#0071BC] focus:ring-[#0071BC]"
+          />
+          <label htmlFor="privacyConsent" className="cursor-pointer text-xs leading-relaxed text-slate-600">
+            {dict.enquiryForm.labels.privacyConsent} <span className="text-[#ED1C24]">*</span>
+          </label>
+        </div>
+        {renderFieldError("privacyConsent")}
       </div>
 
       {errorMsg ? (
@@ -502,12 +608,22 @@ export function EnquiryForm({ locale, dict }: EnquiryFormProps) {
         </div>
       ) : null}
 
+      {TURNSTILE_SITE_KEY ? (
+        <div className="mt-5">
+          <Script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+            strategy="afterInteractive"
+          />
+          <div className="cf-turnstile" data-sitekey={TURNSTILE_SITE_KEY} />
+        </div>
+      ) : null}
+
       <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
         <span className="text-xs text-slate-500">{dict.enquiryForm.requiredNote}</span>
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#D96B0C] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? (
             <>
