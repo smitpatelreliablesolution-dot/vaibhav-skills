@@ -149,6 +149,7 @@ function normalizeCategory(
   locale: string
 ): NormalizedCategory | null {
   if (!apiCat && !staticCat) return null;
+  if (apiCat?.isActive === false) return null;
   const loc = (locale in (staticCat?.name ?? {}) ? locale : "en") as StaticLocale;
   const t = (apiCat?.translations as Record<string, Record<string, unknown>>) ?? undefined;
   const verifiedObj = (apiCat?.verifiedNote as Record<string, string> | undefined) ?? undefined;
@@ -188,6 +189,7 @@ function normalizeProduct(
   locale: string
 ): NormalizedProduct | null {
   if (!apiProd && !staticProd) return null;
+  if (apiProd?.isActive === false) return null;
   const loc = (locale in (staticProd?.shortSummary ?? {}) ? locale : "en") as StaticLocale;
   const t = (apiProd?.translations as Record<string, Record<string, unknown>>) ?? undefined;
 
@@ -261,6 +263,7 @@ function normalizeFinished(
   locale: string
 ): NormalizedFinishedProduct | null {
   if (!apiFin && !staticFin) return null;
+  if (apiFin?.isActive === false) return null;
   const loc = (locale in (staticFin?.name ?? {}) ? locale : "en") as StaticLocale;
   const t = (apiFin?.translations as Record<string, Record<string, unknown>>) ?? undefined;
   const imgs = (apiFin?.images as Record<string, string> | undefined) ?? undefined;
@@ -285,6 +288,7 @@ function normalizeApplication(
   locale: string
 ): NormalizedApplicationHub | null {
   if (!apiApp && !staticApp) return null;
+  if (apiApp?.isActive === false) return null;
   const loc = (locale in (staticApp?.title ?? {}) ? locale : "en") as StaticLocale;
   const t = (apiApp?.translations as Record<string, Record<string, unknown>>) ?? undefined;
 

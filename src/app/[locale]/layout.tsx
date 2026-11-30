@@ -10,7 +10,8 @@ import {
   isValidLocale,
   type Locale,
 } from "@/i18n/config";
-import { getLiveDictionary } from "@/i18n";
+import { getLiveDictionary, getSiteVisibility } from "@/i18n";
+import { buildResolvedVisibilityMap } from "@/lib/visibility";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
@@ -115,12 +116,14 @@ export default async function LocaleRootLayout({
   }
 
   const meta = getLocaleMeta(locale, company.locales);
-  const [dict, categories, finishedProducts, allProducts] = await Promise.all([
+  const [dict, visibilityPayload, categories, finishedProducts, allProducts] = await Promise.all([
     getLiveDictionary(locale),
+    getSiteVisibility(),
     getLiveCategories(locale),
     getLiveFinishedProducts(locale),
     getLiveProducts(locale),
   ]);
+  const vis = buildResolvedVisibilityMap(visibilityPayload);
 
   const gaId = company.gaMeasurementId;
   const orgJsonLd = buildOrganizationJsonLd(company.raw, company.locales);
@@ -150,9 +153,11 @@ export default async function LocaleRootLayout({
     <html
       lang={meta.code}
       dir={meta.dir}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
       className={`${inter.variable} ${jakarta.variable} ${notoArabic.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-white text-slate-900">
+      <body suppressHydrationWarning className="flex min-h-full flex-col bg-white text-slate-900">
         {gaId ? (
           <>
             <Script
@@ -191,6 +196,7 @@ export default async function LocaleRootLayout({
           categories={navCategories}
           finishedProducts={navFinished}
           dynamicLocales={company.locales}
+          visibility={vis}
           companyInfo={companyInfo}
         />
         <main id="main-content" className="flex-1">
@@ -201,13 +207,16 @@ export default async function LocaleRootLayout({
           dict={dict}
           categories={navCategories}
           finishedProducts={navFinished}
+          visibility={vis}
           companyInfo={companyInfo}
         />
-        <FloatingWhatsApp
-          label={dict.common.enquireWhatsApp}
-          defaultMessage={dict.contactDetails.whatsappDefaultMessage}
-          whatsappDigits={company.whatsappDigits}
-        />
+        {vis.floatingWhatsApp ? (
+          <FloatingWhatsApp
+            label={dict.common.enquireWhatsApp}
+            defaultMessage={dict.contactDetails.whatsappDefaultMessage}
+            whatsappDigits={company.whatsappDigits}
+          />
+        ) : null}
       </body>
     </html>
   );

@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Info, MessageCircle } from "lucide-react";
 import { FINISHED_PRODUCTS } from "@/data/catalog";
 import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
-import { getLiveDictionary } from "@/i18n";
+import { getLiveDictionary, getSiteVisibility } from "@/i18n";
+import { buildResolvedVisibilityMap } from "@/lib/visibility";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
 import {
   buildLiveWhatsAppUrl,
@@ -73,10 +74,12 @@ async function FinishedProductContent({
   const company = await getLiveCompany();
   if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  const [item, dict] = await Promise.all([
+  const [item, dict, visibilityPayload] = await Promise.all([
     getLiveFinishedProduct(slug, locale),
     getLiveDictionary(locale),
+    getSiteVisibility(),
   ]);
+  const vis = buildResolvedVisibilityMap(visibilityPayload);
   if (!item) notFound();
 
   const whatsappUrl = buildLiveWhatsAppUrl(
@@ -127,34 +130,38 @@ async function FinishedProductContent({
           <span>{dict.finishedPage.bulkOnlyNote}</span>
         </div>
 
-        <div className="mt-6 max-w-xl">
-          <FabricVisual
-            imageUrl={item.imageUrl}
-            pattern="specialty"
-            label={item.name}
-            badgeText={dict.common.awaitingPhotoLabel}
-            logoUrl={company.logoUrl}
-            brandName={company.brandName}
-            aspectClass="aspect-[16/9]"
-            className="rounded-2xl shadow-sm"
-          />
-        </div>
+        {vis.mediaFinishedVisuals ? (
+          <div className="mt-6 max-w-xl">
+            <FabricVisual
+              imageUrl={item.imageUrl}
+              pattern="specialty"
+              label={item.name}
+              logoUrl={company.logoUrl}
+              brandName={company.brandName}
+              aspectClass="aspect-[16/9]"
+              className="rounded-md border border-slate-200 shadow-xs"
+            />
+          </div>
+        ) : null}
 
-        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-[#F8FAFC]">
+        <div className="mt-8 overflow-hidden rounded-md border border-slate-200 bg-white">
+          <div className="border-b border-[#0A2540] bg-[#0A2540] px-6 py-3 text-xs font-bold tracking-[0.12em] text-white uppercase">
+            {dict.common.viewSpecifications}
+          </div>
           <dl className="divide-y divide-slate-200">
-            <div className="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-12">
+            <div className="grid grid-cols-1 gap-2 px-6 py-4 odd:bg-white even:bg-[#F8FAFC] sm:grid-cols-12">
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.dimensionsLabel}
               </dt>
               <dd className="text-sm text-slate-700 sm:col-span-8">{item.dimensions}</dd>
             </div>
-            <div className="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-12">
+            <div className="grid grid-cols-1 gap-2 px-6 py-4 odd:bg-white even:bg-[#F8FAFC] sm:grid-cols-12">
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.fabricChoicesLabel}
               </dt>
               <dd className="text-sm text-slate-700 sm:col-span-8">{item.fabricChoices}</dd>
             </div>
-            <div className="grid grid-cols-1 gap-2 px-6 py-4 sm:grid-cols-12">
+            <div className="grid grid-cols-1 gap-2 px-6 py-4 odd:bg-white even:bg-[#F8FAFC] sm:grid-cols-12">
               <dt className="text-sm font-bold text-[#0A2540] sm:col-span-4">
                 {dict.finishedPage.finishingLabel}
               </dt>
@@ -164,7 +171,7 @@ async function FinishedProductContent({
         </div>
 
         {item.linkFromUniformHub ? (
-          <div className="mt-6 rounded-xl border border-[#0071BC]/20 bg-[#0071BC]/5 p-4 text-sm">
+          <div className="mt-6 rounded-md border border-[#0071BC]/20 bg-[#0071BC]/5 p-4 text-sm">
             <Link
               href={localizePath(locale, "/fabrics/uniform-fabrics")}
               className="font-semibold text-[#0071BC] hover:underline"
@@ -179,7 +186,7 @@ async function FinishedProductContent({
             href={enquiryUrl}
             eventName="product_enquiry"
             eventParams={{ finished_product: item.slug }}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#F5821F] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#D96B0C]"
+            className="inline-flex items-center gap-2 rounded-md bg-[#0A2540] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#0071BC]"
           >
             <span>{dict.productPage.bulkEnquiryCta}</span>
             <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -191,7 +198,7 @@ async function FinishedProductContent({
             rel="noopener noreferrer"
             eventName="whatsapp_click"
             eventParams={{ finished_product: item.slug }}
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-50 px-6 py-3.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#0A2540] transition-colors hover:border-[#0A2540] hover:bg-slate-50"
           >
             <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             <span>{dict.productPage.whatsappProductCta}</span>

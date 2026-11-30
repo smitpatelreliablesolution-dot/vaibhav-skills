@@ -1,10 +1,62 @@
 import type { NextConfig } from "next";
 
+function getExtraTunnelHostnames(): { devOrigins: string[]; actionOrigins: string[] } {
+  const devOrigins = [
+    "localhost",
+    "*.localhost",
+    "127.0.0.1",
+    "*.trycloudflare.com",
+    "**.trycloudflare.com",
+    "*.ngrok-free.app",
+    "*.ngrok.io",
+    "*.loca.lt",
+  ];
+  const actionOrigins = [
+    "localhost:3000",
+    "127.0.0.1:3000",
+    "*.trycloudflare.com",
+    "**.trycloudflare.com",
+    "*.ngrok-free.app",
+    "*.ngrok.io",
+    "*.loca.lt",
+  ];
+
+  const rawExtras = [
+    process.env.NEXT_PUBLIC_SITE_URL || "",
+    ...(process.env.ALLOWED_DEV_ORIGINS || "").split(","),
+  ];
+
+  for (const item of rawExtras) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    try {
+      const url = trimmed.includes("://") ? new URL(trimmed) : new URL(`https://${trimmed}`);
+      if (url.hostname && !devOrigins.includes(url.hostname)) {
+        devOrigins.push(url.hostname);
+      }
+      if (url.host && !actionOrigins.includes(url.host)) {
+        actionOrigins.push(url.host);
+      }
+    } catch {
+      // Ignore malformed env origin entries
+    }
+  }
+
+  return { devOrigins, actionOrigins };
+}
+
+const { devOrigins, actionOrigins } = getExtraTunnelHostnames();
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  allowedDevOrigins: devOrigins,
   experimental: {
     globalNotFound: true,
+    optimizePackageImports: ["lucide-react"],
+    serverActions: {
+      allowedOrigins: actionOrigins,
+    },
   },
   images: {
     dangerouslyAllowLocalIP: true,
@@ -23,6 +75,11 @@ const nextConfig: NextConfig = {
     ).replace(/\/+$/, "");
     if (!backendBase || backendBase.startsWith("/")) return [];
     return [
+      // Proxy all backend API calls so Cloudflare tunnel (HTTPS) → localhost:4000 (HTTP) works without CORS
+      {
+        source: "/api/v1/:path*",
+        destination: `${backendBase}/api/v1/:path*`,
+      },
       {
         source: "/uploads/:path*",
         destination: `${backendBase}/uploads/:path*`,

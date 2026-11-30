@@ -68,8 +68,13 @@ async function getActiveNonDefaultLocales(): Promise<string[]> {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Never rewrite /admin portal routes
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/__nextjs") ||
+    pathname.startsWith("/api/")
+  ) {
     return NextResponse.next();
   }
 
@@ -130,6 +135,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|brand|uploads|favicon\\.ico|icon\\.svg|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|webp|avif|pdf|ico)$).*)",
+    "/((?!api|_next/|__nextjs|brand|uploads|favicon\\.ico|icon\\.svg|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|webp|avif|pdf|ico|woff|woff2|map)$).*)",
   ],
 };

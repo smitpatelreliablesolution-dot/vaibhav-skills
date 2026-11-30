@@ -5,8 +5,9 @@ import { notFound } from "next/navigation";
 import { ArrowRight, CheckCircle2, Info, MessageCircle } from "lucide-react";
 import { FABRIC_CATEGORIES } from "@/data/catalog";
 import { LOCALES, isValidLocale, localizePath } from "@/i18n/config";
-import { getLiveDictionary } from "@/i18n";
+import { getLiveDictionary, getSiteVisibility } from "@/i18n";
 import { buildBreadcrumbJsonLd, buildLocalizedAlternates } from "@/lib/seo";
+import { buildResolvedVisibilityMap } from "@/lib/visibility";
 import {
   buildLiveWhatsAppUrl,
   getLiveApplications,
@@ -17,6 +18,7 @@ import {
   getLiveProducts,
 } from "@/lib/catalog-data";
 import { FabricVisual } from "@/components/FabricVisual";
+import { PaginatedCategoryProductsGrid } from "@/components/StorefrontPaginatedLists";
 import { AnalyticsActionLink } from "@/components/AnalyticsActionLink";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
@@ -77,15 +79,17 @@ async function FabricCategoryContent({
   const company = await getLiveCompany();
   if (!isValidLocale(locale, company.locales.map((l) => l.code))) notFound();
 
-  const [cat, dict, allCategories, products, applications, finishedProducts] =
+  const [cat, dict, visibilityPayload, allCategories, products, applications, finishedProducts] =
     await Promise.all([
       getLiveCategory(category, locale),
       getLiveDictionary(locale),
+      getSiteVisibility(),
       getLiveCategories(locale),
       getLiveProducts(locale, category),
       getLiveApplications(locale),
       getLiveFinishedProducts(locale),
     ]);
+  const vis = buildResolvedVisibilityMap(visibilityPayload);
 
   if (!cat) notFound();
 
@@ -133,17 +137,20 @@ async function FabricCategoryContent({
           </nav>
 
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <p className="text-xs font-bold tracking-widest text-[#0071BC] uppercase">
-                {dict.home.fabricsEyebrow} • #{String(cat.sortOrder).padStart(2, "0")}
-              </p>
-              <h1 className="mt-2 text-3xl font-extrabold text-[#0A2540] sm:text-4xl">
+            <div className={vis.mediaCategoryVisuals ? "lg:col-span-7" : "max-w-4xl lg:col-span-12"}>
+              <div className="flex items-center gap-3">
+                <span className="h-0.5 w-6 bg-[#F5821F]" aria-hidden="true" />
+                <p className="text-xs font-bold tracking-[0.14em] text-[#0A2540]/80 uppercase">
+                  {dict.home.fabricsEyebrow} · DIV. {String(cat.sortOrder).padStart(2, "0")}
+                </p>
+              </div>
+              <h1 className="mt-2.5 text-3xl font-bold tracking-tight text-[#0A2540] sm:text-4xl">
                 {categoryHeading}
               </h1>
               <p className="mt-4 text-base leading-relaxed text-slate-700">{cat.intro}</p>
 
               {cat.verifiedNote ? (
-                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#0071BC]/20 bg-[#0071BC]/5 p-4 text-xs leading-relaxed text-[#0A2540]">
+                <div className="mt-4 flex items-start gap-2.5 rounded-md border border-[#0071BC]/20 bg-[#0071BC]/5 p-4 text-xs leading-relaxed text-[#0A2540]">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0071BC]" aria-hidden="true" />
                   <span>{cat.verifiedNote}</span>
                 </div>
@@ -155,7 +162,7 @@ async function FabricCategoryContent({
                     locale,
                     `/contact-us?product=${encodeURIComponent(cat.name)}`
                   )}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F5821F] px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#D96B0C]"
+                  className="inline-flex items-center justify-center gap-2 rounded-md bg-[#0A2540] px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0071BC]"
                 >
                   <span>
                     {dict.categoryPage.enquireCategoryCta} {cat.name}
@@ -169,7 +176,7 @@ async function FabricCategoryContent({
                   rel="noopener noreferrer"
                   eventName="whatsapp_click"
                   eventParams={{ category: cat.slug }}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#0A2540] transition-colors hover:border-[#0A2540] hover:bg-slate-50"
                 >
                   <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   <span>{dict.common.enquireWhatsApp}</span>
@@ -177,17 +184,18 @@ async function FabricCategoryContent({
               </div>
             </div>
 
-            <div className="lg:col-span-5">
-              <FabricVisual
-                imageUrl={cat.imageUrl}
-                pattern={cat.pattern}
-                label={`${cat.name} textile swatch`}
-                badgeText={dict.common.awaitingPhotoLabel}
-                logoUrl={company.logoUrl}
-                brandName={company.brandName}
-                className="rounded-2xl shadow-md"
-              />
-            </div>
+            {vis.mediaCategoryVisuals ? (
+              <div className="lg:col-span-5">
+                <FabricVisual
+                  imageUrl={cat.imageUrl}
+                  pattern={cat.pattern}
+                  label={`${cat.name} textile swatch`}
+                  logoUrl={company.logoUrl}
+                  brandName={company.brandName}
+                  className="rounded-md border border-slate-200 shadow-sm"
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       </section>
@@ -196,7 +204,7 @@ async function FabricCategoryContent({
       {cat.regionalCopy ? (
         <section className="border-b border-slate-200 bg-white py-10">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 sm:p-8">
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-6 sm:p-8">
               <h2 className="text-base font-bold text-[#0A2540]">
                 {dict.categoryPage.regionalApplicationsHeading}
               </h2>
@@ -241,7 +249,7 @@ async function FabricCategoryContent({
               {cat.listedQualities.map((qName) => (
                 <span
                   key={qName}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-[#0A2540]"
+                  className="inline-flex items-center gap-1.5 rounded-sm border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0A2540]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#0071BC]" aria-hidden="true" />
                   <span>{qName}</span>
@@ -250,99 +258,32 @@ async function FabricCategoryContent({
             </div>
           ) : null}
 
-          {products.length > 0 ? (
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {products.map((prod) => (
-                <div
-                  key={prod.slug}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition-shadow hover:shadow-md"
-                >
-                  <Link
-                    href={localizePath(
-                      locale,
-                      `/fabrics/${prod.canonicalCategory}/${prod.slug}`
-                    )}
-                  >
-                    <FabricVisual
-                      imageUrl={prod.images.main}
-                      pattern={prod.pattern}
-                      label={prod.tradeName}
-                      badgeText={dict.common.awaitingPhotoLabel}
-                      logoUrl={company.logoUrl}
-                      brandName={company.brandName}
-                      aspectClass="aspect-[16/10]"
-                      className="border-x-0 border-t-0"
-                    />
-                  </Link>
-                  <div className="flex flex-1 flex-col p-6">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-lg font-bold text-[#0A2540]">
-                        <Link
-                          href={localizePath(
-                            locale,
-                            `/fabrics/${prod.canonicalCategory}/${prod.slug}`
-                          )}
-                          className="hover:text-[#0071BC]"
-                        >
-                          {prod.tradeName}
-                        </Link>
-                      </h3>
-                      {prod.canonicalCategory !== cat.slug ? (
-                        <span className="shrink-0 rounded bg-[#0071BC]/10 px-2 py-0.5 text-[10px] font-bold text-[#0071BC]">
-                          {dict.productPage.crossCategoriesHeading}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">
-                      {prod.shortSummary}
-                    </p>
-
-                    {prod.applications.length > 0 ? (
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {prod.applications.slice(0, 3).map((app) => (
-                          <span
-                            key={app}
-                            className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                          >
-                            {app}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                      <Link
-                        href={localizePath(
-                          locale,
-                          `/fabrics/${prod.canonicalCategory}/${prod.slug}`
-                        )}
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-[#0071BC] hover:underline"
-                      >
-                        <span>{dict.common.viewSpecifications}</span>
-                        <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-                      </Link>
-                      <Link
-                        href={localizePath(
-                          locale,
-                          `/contact-us?product=${encodeURIComponent(prod.tradeName)}`
-                        )}
-                        className="text-xs font-semibold text-[#F5821F] hover:underline"
-                      >
-                        {dict.nav.requestQuote}
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-600">
-              {dict.common.emptyCatalogLabel}
-            </div>
-          )}
+          <PaginatedCategoryProductsGrid
+            locale={locale}
+            categorySlug={cat.slug}
+            logoUrl={company.logoUrl}
+            brandName={company.brandName}
+            showVisuals={vis.mediaCategoryVisuals}
+            products={products.map((prod) => ({
+              slug: prod.slug,
+              canonicalCategory: prod.canonicalCategory,
+              tradeName: prod.tradeName,
+              pattern: prod.pattern,
+              shortSummary: prod.shortSummary,
+              applications: prod.applications,
+              imageUrl: prod.images.main,
+            }))}
+            labels={{
+              crossCategoriesHeading: dict.productPage.crossCategoriesHeading,
+              viewSpecifications: dict.common.viewSpecifications,
+              requestQuote: dict.nav.requestQuote,
+              emptyCatalog: dict.common.emptyCatalogLabel,
+              pagination: dict.pagination,
+            }}
+          />
 
           {relatedFinished.length > 0 ? (
-            <div className="mt-12 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8">
+            <div className="mt-12 rounded-md border border-slate-200 bg-[#F8FAFC] p-6 sm:p-8">
               <h2 className="text-lg font-bold text-[#0A2540]">
                 {dict.categoryPage.relatedFinishedHeading}
               </h2>
@@ -351,7 +292,7 @@ async function FabricCategoryContent({
                   <Link
                     key={fin.slug}
                     href={localizePath(locale, `/finished-textile-products/${fin.slug}`)}
-                    className="group flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-[#0071BC]"
+                    className="group flex items-center justify-between rounded-md border border-slate-200 bg-white p-4 transition-colors hover:border-[#0A2540]"
                   >
                     <div>
                       <h3 className="text-base font-bold text-[#0A2540] group-hover:text-[#0071BC]">

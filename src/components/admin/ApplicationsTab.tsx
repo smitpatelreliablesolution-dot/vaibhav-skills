@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import { DEFAULT_PAGE_SIZE, paginateItems, PaginationBar } from "@/components/PaginationBar";
 import { Plus, Search, Trash2 } from "lucide-react";
 import {
   ADMIN_INPUT_CLS,
@@ -56,6 +57,8 @@ export function ApplicationsTab({
 
   const [typeFilter, setTypeFilter] = useState<"all" | "regional" | "industry">("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -83,6 +86,12 @@ export function ApplicationsTab({
       );
     });
   }, [applications, typeFilter, search]);
+
+  const { pageItems: paged, safePage } = paginateItems(
+    filtered,
+    page,
+    DEFAULT_PAGE_SIZE
+  );
 
   function resetForm() {
     setEditingSlug(null);
@@ -553,14 +562,21 @@ export function ApplicationsTab({
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                ref={searchInputRef}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search hubs..."
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 ps-8 pe-3 text-xs focus:border-[#0071BC] focus:bg-white focus:outline-none sm:w-auto"
               />
             </div>
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as "all" | "regional" | "industry")}
+              onChange={(e) => {
+                setTypeFilter(e.target.value as "all" | "regional" | "industry");
+                setPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] sm:w-auto"
             >
               <option value="all">All Hubs</option>
@@ -575,7 +591,7 @@ export function ApplicationsTab({
           {filtered.length === 0 ? (
             <MobileEmptyState message={emptyMessage} />
           ) : (
-            filtered.map((item) => {
+            paged.map((item) => {
               const title = item.translations?.en?.title || item.slug;
               return (
                 <div
@@ -636,7 +652,7 @@ export function ApplicationsTab({
               {filtered.length === 0 ? (
                 <DesktopEmptyRow colSpan={5} message={emptyMessage} />
               ) : (
-                filtered.map((item) => {
+                paged.map((item) => {
                   const title = item.translations?.en?.title || item.slug;
                   return (
                     <tr key={item.slug} className="hover:bg-slate-50/60">
@@ -670,6 +686,19 @@ export function ApplicationsTab({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          variant="admin"
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPageChange={(next) => {
+            setPage(next);
+            searchInputRef.current?.closest("section")?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            });
+          }}
+        />
       </section>
     </div>
   );

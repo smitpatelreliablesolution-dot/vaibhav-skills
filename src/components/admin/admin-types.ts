@@ -14,6 +14,7 @@ export type TabKey =
   | "finished"
   | "applications"
   | "translations"
+  | "visibility"
   | "media"
   | "seo"
   | "email"

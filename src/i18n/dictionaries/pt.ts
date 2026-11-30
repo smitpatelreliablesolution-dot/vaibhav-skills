@@ -311,4 +311,10 @@ export const pt: Dictionary = {
       "Os registros são armazenados com segurança em nosso banco comercial e encaminhados às nossas mesas oficiais ({primaryEmail} e {additionalEmail}), sem compartilhamento de dados pessoais com o Google Analytics ou terceiros não autorizados.",
     paragraph3Prefix: "Para atualizar ou solicitar a exclusão dos dados da sua consulta comercial, escreva para",
   },
+  pagination: {
+    showing: "Exibindo {from}–{to} de {total}",
+    previous: "Anterior",
+    next: "Próximo",
+    pageOf: "Página {page} de {totalPages}",
+  },
 };

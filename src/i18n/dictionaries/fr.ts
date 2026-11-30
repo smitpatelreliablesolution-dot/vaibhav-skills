@@ -309,6 +309,12 @@ export const fr: Dictionary = {
       "{brandName} ({address}) collecte les coordonnées professionnelles, spécifications textiles et pièces jointes envoyées via nos formulaires B2B uniquement pour répondre aux demandes de devis en gros et à l'export.",
     paragraph2:
       "Les demandes sont enregistrées en toute sécurité dans notre base commerciale et transmises à nos bureaux officiels ({primaryEmail} et {additionalEmail}). Aucune donnée personnelle n'est transmise à Google Analytics.",
-    paragraph3Prefix: "Pour modifier ou demander la suppression de vos données, contactez",
+    paragraph3Prefix: "Pour modifier ou demander la suppression de vos donn\u00e9es, contactez",
+  },
+  pagination: {
+    showing: "Affichage {from}–{to} sur {total}",
+    previous: "Précédent",
+    next: "Suivant",
+    pageOf: "Page {page} sur {totalPages}",
   },
 };

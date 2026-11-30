@@ -3,6 +3,12 @@
  * to the separate Backend API repository (vaibhav-backend).
  */
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"]);
+
+export function isLoopbackHostname(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname.trim().toLowerCase());
+}
+
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 export function getServerApiBaseUrl(): string {
@@ -12,11 +18,50 @@ export function getServerApiBaseUrl(): string {
   );
 }
 
+/**
+ * Uses direct NEXT_PUBLIC_API_URL on local loopback dev, and relative same-origin ("")
+ * when viewed through an external tunnel/domain (e.g. *.trycloudflare.com) so Next.js rewrites proxy /api/v1/*.
+ */
+export function resolveBrowserApiBase(): string {
+  if (typeof window === "undefined") {
+    return getServerApiBaseUrl();
+  }
+  const configured = API_BASE_URL;
+  if (!configured || configured.startsWith("/")) {
+    return configured;
+  }
+  try {
+    const parsed = new URL(configured);
+    const pageHost = window.location.hostname;
+    const isRemoteViewer = Boolean(pageHost) && !isLoopbackHostname(pageHost);
+    const isLoopbackTarget = isLoopbackHostname(parsed.hostname);
+    const isMixedContent =
+      window.location.protocol === "https:" && parsed.protocol === "http:";
+
+    if (isLoopbackTarget && (isRemoteViewer || isMixedContent)) {
+      return "";
+    }
+    return configured;
+  } catch {
+    return "";
+  }
+}
+
 export function resolveMediaUrl(urlPath?: string | null): string | null {
   if (!urlPath || !urlPath.trim()) return null;
   const trimmed = urlPath.trim();
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed;
-  if (trimmed.startsWith("/uploads/")) return trimmed;
+  if (trimmed.startsWith("/uploads/") || trimmed.startsWith("/brand/")) return trimmed;
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    try {
+      const parsed = new URL(trimmed);
+      if (isLoopbackHostname(parsed.hostname) && parsed.pathname.startsWith("/uploads/")) {
+        return `${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      // Keep original URL if parsing fails
+    }
+    return trimmed;
+  }
   const base = API_BASE_URL || getServerApiBaseUrl();
   if (!base) return trimmed;
   return `${base}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
@@ -98,7 +143,8 @@ export interface EnquiryApiResponse {
 }
 
 export async function submitEnquiry(formData: FormData): Promise<EnquiryApiResponse> {
-  const endpoint = API_BASE_URL ? `${API_BASE_URL}/api/v1/enquiries` : "/api/enquiries";
+  const base = resolveBrowserApiBase();
+  const endpoint = base ? `${base}/api/v1/enquiries` : "/api/enquiries";
   const res = await fetch(endpoint, {
     method: "POST",
     body: formData,

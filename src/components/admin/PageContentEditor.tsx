@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Pencil, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { DEFAULT_PAGE_SIZE, paginateItems, PaginationBar } from "@/components/PaginationBar";
+import { Eye, EyeOff, Pencil, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { VISIBILITY_TRANSLATION_KEY } from "@/lib/visibility";
+import { persistSiteVisibility, readVisibilityFromTranslations } from "./admin-visibility";
 import { ar } from "@/i18n/dictionaries/ar";
 import { en } from "@/i18n/dictionaries/en";
 import { es } from "@/i18n/dictionaries/es";
@@ -87,6 +90,7 @@ interface PageContentEditorProps {
   requestConfirm: RequestConfirmFn;
   triggerRevalidate: () => Promise<void>;
   onRefreshCatalog?: () => Promise<void>;
+  onOpenVisibilityTab?: () => void;
   scrollToTop: () => void;
 }
 
@@ -101,6 +105,7 @@ export function PageContentEditor({
   requestConfirm,
   triggerRevalidate,
   onRefreshCatalog,
+  onOpenVisibilityTab,
   scrollToTop,
 }: PageContentEditorProps) {
   const [transLocale, setTransLocale] = useState("en");
@@ -108,6 +113,10 @@ export function PageContentEditor({
   const [transValue, setTransValue] = useState("");
   const [transSectionFilter, setTransSectionFilter] = useState("all");
   const [transSearch, setTransSearch] = useState("");
+  const [localesPage, setLocalesPage] = useState(1);
+  const [contentPage, setContentPage] = useState(1);
+  const localesBottomRef = useRef<HTMLDivElement>(null);
+  const contentBottomRef = useRef<HTMLDivElement>(null);
 
   const [locCode, setLocCode] = useState("");
   const [locName, setLocName] = useState("");
@@ -117,6 +126,16 @@ export function PageContentEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [translatingCode, setTranslatingCode] = useState<string | null>(null);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
+  const siteVisibility = useMemo(
+    () => readVisibilityFromTranslations(translations),
+    [translations]
+  );
+  const hiddenKeySet = useMemo(
+    () => new Set(siteVisibility.hiddenKeys),
+    [siteVisibility.hiddenKeys]
+  );
 
   const overrideMap = useMemo(() => {
     const map = new Map<string, TranslationItem>();
@@ -134,7 +153,12 @@ export function PageContentEditor({
   const combinedContentRows = useMemo(() => {
     const knownKeys = new Set(baseEntries.map((b) => b.keyPath));
     const customExtras: FlattenedDictEntry[] = translations
-      .filter((t) => t.locale === transLocale && !knownKeys.has(t.keyPath))
+      .filter(
+        (t) =>
+          t.locale === transLocale &&
+          !knownKeys.has(t.keyPath) &&
+          t.keyPath !== VISIBILITY_TRANSLATION_KEY
+      )
       .map((t) => {
         const top = t.keyPath.split(".")[0] || "custom";
         return {
@@ -149,6 +173,8 @@ export function PageContentEditor({
     return merged.filter((entry) => {
       if (transSectionFilter === "overridden") {
         if (!overrideMap.has(`${transLocale}::${entry.keyPath}`)) return false;
+      } else if (transSectionFilter === "hidden") {
+        if (!hiddenKeySet.has(entry.keyPath)) return false;
       } else if (transSectionFilter !== "all" && entry.section !== transSectionFilter) {
         return false;
       }
@@ -160,7 +186,44 @@ export function PageContentEditor({
         customVal.toLowerCase().includes(q)
       );
     });
-  }, [baseEntries, translations, transLocale, transSectionFilter, transSearch, overrideMap]);
+  }, [baseEntries, translations, transLocale, transSectionFilter, transSearch, overrideMap, hiddenKeySet]);
+
+  async function handleToggleKeyVisibility(keyPath: string) {
+    if (togglingKey) return;
+    setTogglingKey(keyPath);
+    try {
+      const nextHidden = new Set(siteVisibility.hiddenKeys);
+      const willHide = !nextHidden.has(keyPath);
+      if (willHide) {
+        nextHidden.add(keyPath);
+      } else {
+        nextHidden.delete(keyPath);
+      }
+      const res = await persistSiteVisibility({
+        nextPayload: {
+          hiddenSections: siteVisibility.hiddenSections,
+          hiddenKeys: Array.from(nextHidden),
+        },
+        userEmail,
+        apiFetch,
+        setTranslations,
+        triggerRevalidate,
+      });
+      if (res.ok) {
+        notify(
+          willHide
+            ? `Hid "${keyPath}" on live website.`
+            : `Shown "${keyPath}" on live website.`
+        );
+      } else {
+        notify(res.error || "Unable to update visibility", true);
+      }
+    } catch {
+      notify("Unable to toggle visibility.", true);
+    } finally {
+      setTogglingKey(null);
+    }
+  }
 
   function loadEntryForEdit(keyPath: string, currentVal: string) {
     setTransKey(keyPath);
@@ -381,6 +444,17 @@ export function PageContentEditor({
     );
   }
 
+  const { pageItems: pagedLocales, safePage: safeLocalesPage } = paginateItems(
+    locales,
+    localesPage,
+    DEFAULT_PAGE_SIZE
+  );
+  const { pageItems: pagedContentRows, safePage: safeContentPage } = paginateItems(
+    combinedContentRows,
+    contentPage,
+    DEFAULT_PAGE_SIZE
+  );
+
   const contentEmptyText = getEmptyMessage(
     combinedContentRows.length,
     "No matching page text keys found."
@@ -583,7 +657,7 @@ export function PageContentEditor({
           {locales.length === 0 ? (
             <MobileEmptyState message="No languages configured yet." />
           ) : (
-            locales.map((l) => (
+            pagedLocales.map((l) => (
               <div key={l.code} className="flex items-center justify-between gap-3 p-4 text-xs">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -653,7 +727,7 @@ export function PageContentEditor({
               {locales.length === 0 ? (
                 <DesktopEmptyRow colSpan={5} message="No languages configured yet." />
               ) : (
-                locales.map((l) => (
+                pagedLocales.map((l) => (
                   <tr key={l.code} className="hover:bg-slate-50/60">
                     <td className="px-4 py-3">
                       <span className="rounded bg-[#0A2540] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
@@ -716,6 +790,21 @@ export function PageContentEditor({
             </tbody>
           </table>
         </div>
+        <div ref={localesBottomRef}>
+          <PaginationBar
+            variant="admin"
+            currentPage={safeLocalesPage}
+            totalItems={locales.length}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={(next) => {
+              setLocalesPage(next);
+              localesBottomRef.current?.closest("section")?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }}
+          />
+        </div>
       </section>
 
       {/* Full Website Content & Overrides Browser */}
@@ -726,17 +815,30 @@ export function PageContentEditor({
               All Website Pages &amp; Sections ({transLocale.toUpperCase()} · {combinedContentRows.length} fields)
             </h3>
             <p className="text-[11px] text-slate-500">
-              Browse every text string on Home, About, Export, Contact, Footer &amp; Privacy pages and click Edit to customize.
+              Browse every text string on Home, About, Export, Contact, Footer &amp; Privacy pages. Edit text or Hide/Show any key live.{" "}
+              {onOpenVisibilityTab ? (
+                <button
+                  type="button"
+                  onClick={onOpenVisibilityTab}
+                  className="cursor-pointer font-semibold text-[#0071BC] hover:underline"
+                >
+                  Hide Sections or Images →
+                </button>
+              ) : null}
             </p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <select
               value={transSectionFilter}
-              onChange={(e) => setTransSectionFilter(e.target.value)}
+              onChange={(e) => {
+                setTransSectionFilter(e.target.value);
+                setContentPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2540] sm:w-auto"
             >
               <option value="all">All Page Sections</option>
               <option value="overridden">Custom Overrides Only</option>
+              <option value="hidden">Hidden on Site Only</option>
               {Object.entries(SECTION_LABELS).map(([secKey, secTitle]) => (
                 <option key={secKey} value={secKey}>
                   {secTitle}
@@ -748,7 +850,10 @@ export function PageContentEditor({
               <input
                 type="text"
                 value={transSearch}
-                onChange={(e) => setTransSearch(e.target.value)}
+                onChange={(e) => {
+                  setTransSearch(e.target.value);
+                  setContentPage(1);
+                }}
                 placeholder="Search key or text..."
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 ps-8 pe-3 text-xs focus:border-[#0071BC] focus:bg-white focus:outline-none sm:w-auto"
               />
@@ -761,13 +866,16 @@ export function PageContentEditor({
           {combinedContentRows.length === 0 ? (
             <MobileEmptyState message={contentEmptyText} />
           ) : (
-            combinedContentRows.map((row) => {
+            pagedContentRows.map((row) => {
               const override = overrideMap.get(`${transLocale}::${row.keyPath}`);
               const liveText = override?.value ?? row.defaultValue;
+              const isHiddenKey = hiddenKeySet.has(row.keyPath);
               return (
                 <div
                   key={`${transLocale}-${row.keyPath}`}
-                  className="space-y-2 p-4 text-xs transition-colors hover:bg-slate-50/40"
+                  className={`space-y-2 p-4 text-xs transition-colors hover:bg-slate-50/40 ${
+                    isHiddenKey ? "bg-amber-50/40" : ""
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
@@ -780,12 +888,41 @@ export function PageContentEditor({
                             CUSTOM
                           </span>
                         ) : null}
+                        {isHiddenKey ? (
+                          <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            HIDDEN
+                          </span>
+                        ) : null}
                       </div>
                       <div className="font-mono text-[11px] text-slate-600 [overflow-wrap:anywhere]">
                         {row.keyPath}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={togglingKey === row.keyPath}
+                        onClick={() => void handleToggleKeyVisibility(row.keyPath)}
+                        title={isHiddenKey ? `Show ${row.keyPath}` : `Hide ${row.keyPath}`}
+                        aria-label={isHiddenKey ? `Show ${row.keyPath}` : `Hide ${row.keyPath}`}
+                        className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isHiddenKey
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
+                            : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-500 hover:text-white"
+                        }`}
+                      >
+                        {isHiddenKey ? (
+                          <>
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>Show</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="h-3.5 w-3.5" />
+                            <span>Hide</span>
+                          </>
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={() => loadEntryForEdit(row.keyPath, liveText)}
@@ -808,7 +945,13 @@ export function PageContentEditor({
                       ) : null}
                     </div>
                   </div>
-                  <div className="text-sm text-slate-800 [overflow-wrap:anywhere]">{liveText}</div>
+                  <div
+                    className={`text-sm [overflow-wrap:anywhere] ${
+                      isHiddenKey ? "text-slate-400 line-through" : "text-slate-800"
+                    }`}
+                  >
+                    {liveText}
+                  </div>
                 </div>
               );
             })
@@ -830,29 +973,70 @@ export function PageContentEditor({
               {combinedContentRows.length === 0 ? (
                 <DesktopEmptyRow colSpan={4} message={contentEmptyText} />
               ) : (
-                combinedContentRows.map((row) => {
+                pagedContentRows.map((row) => {
                   const override = overrideMap.get(`${transLocale}::${row.keyPath}`);
                   const liveText = override?.value ?? row.defaultValue;
+                  const isHiddenKey = hiddenKeySet.has(row.keyPath);
                   return (
-                    <tr key={`${transLocale}-${row.keyPath}`} className="hover:bg-slate-50/60">
+                    <tr
+                      key={`${transLocale}-${row.keyPath}`}
+                      className={isHiddenKey ? "bg-amber-50/35 hover:bg-amber-50/55" : "hover:bg-slate-50/60"}
+                    >
                       <td className="px-4 py-3 align-top">
                         <div className="font-mono font-semibold text-[#0A2540]">{row.keyPath}</div>
                         <div className="mt-0.5 text-[11px] text-slate-400">{row.sectionLabel}</div>
                       </td>
-                      <td className="max-w-md px-4 py-3 text-slate-800 break-words">{liveText}</td>
+                      <td
+                        className={`max-w-md px-4 py-3 break-words ${
+                          isHiddenKey ? "text-slate-400 line-through" : "text-slate-800"
+                        }`}
+                      >
+                        {liveText}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {override ? (
-                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                            Admin Override
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
-                            Default
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {override ? (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                              Admin Override
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                              Default
+                            </span>
+                          )}
+                          {isHiddenKey ? (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              Hidden
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={togglingKey === row.keyPath}
+                            onClick={() => void handleToggleKeyVisibility(row.keyPath)}
+                            title={isHiddenKey ? `Show ${row.keyPath}` : `Hide ${row.keyPath}`}
+                            aria-label={isHiddenKey ? `Show ${row.keyPath}` : `Hide ${row.keyPath}`}
+                            className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                              isHiddenKey
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
+                                : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-500 hover:text-white"
+                            }`}
+                          >
+                            {isHiddenKey ? (
+                              <>
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>Show</span>
+                              </>
+                            ) : (
+                              <>
+                                <EyeOff className="h-3.5 w-3.5" />
+                                <span>Hide</span>
+                              </>
+                            )}
+                          </button>
                           <button
                             type="button"
                             onClick={() => loadEntryForEdit(row.keyPath, liveText)}
@@ -881,6 +1065,21 @@ export function PageContentEditor({
               )}
             </tbody>
           </table>
+        </div>
+        <div ref={contentBottomRef}>
+          <PaginationBar
+            variant="admin"
+            currentPage={safeContentPage}
+            totalItems={combinedContentRows.length}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={(next) => {
+              setContentPage(next);
+              contentBottomRef.current?.closest("section")?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }}
+          />
         </div>
       </section>
     </div>
